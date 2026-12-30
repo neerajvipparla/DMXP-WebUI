@@ -1,0 +1,6 @@
+[submodule "deps/DMXP-MPMC"]
+	path = deps/DMXP-MPMC
+	url = https://github.com/neerajvipparla/DMXP-MPMC.git
+[submodule "deps/stable-fragmented-buffer"]
+	path = deps/stable-fragmented-buffer
+	url = https://github.com/neerajvipparla/stable-fragmented-buffer.git

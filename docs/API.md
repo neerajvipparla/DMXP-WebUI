@@ -1,0 +1,45 @@
+# HTTP interface
+
+The page uses this. The Rust types in `src/api.rs` are the same thing; keep both in step.
+Everything is JSON. Times are milliseconds since 1970, sizes are bytes, rates are per second.
+
+| Request | Answer |
+|---|---|
+| `GET /` | the page; `/app.css` and `/app.js` belong to it |
+| `GET /api/state` | `State`: everything except the history |
+| `GET /api/channels/{id}/history` | `{"readings": [[time, waiting, sent_rate, received_rate], …]}`, oldest first, at most 60 |
+| `GET /api/channels/{id}/next` | `{"message": null}` or `{"message": {size, message_type, sender_pid, text, is_hex, is_cut}}` |
+| `POST /api/channels/{id}/grow` with `{"capacity": 4096}` | `{"capacity": 4096}` |
+
+An error is `{"error": "a sentence for people"}` with status 400, 403, 404, 405, 409, 413 or 503.
+
+Every request needs a `Host` that names this machine (`localhost`, `127.0.0.1` or `[::1]`, any port).
+A `POST` also needs `Content-Type: application/json` and the header `X-DMXP-WebUI: 1`; if it has an
+`Origin`, that must be the page's own.
+
+`GET /api/state`:
+
+```json
+{
+  "region": "trio-test", "status": "ok", "problem": null,
+  "read_at_ms": 1798650117000, "interval_s": 15, "changes": false, "contents": false,
+  "size": 134217728, "used": 10276044,
+  "channels": [
+    {"id": 20, "name": "metrics", "capacity": 1024, "head": 4354, "tail": 5205,
+     "sent_rate": 0.8, "received_rate": 0.0, "net_rate": 0.86, "grew_by": 103, "quiet": false,
+     "lost": 0, "repaired": 0, "corrupt": 0}
+  ],
+  "programs": [
+    {"pid": 4108, "name": "metrics-agent", "state": "alive", "started_ms": 1798646917000,
+     "sends": [20], "receives": []}
+  ],
+  "store": {"chunk": 33554432, "max": 32, "live": 9, "sealed": 8, "used": 253755392, "unread": 1},
+  "events": [{"at_ms": 1798649212000, "kind": "left", "text": "metrics-reader left (pid 4110)", "channel": null}]
+}
+```
+
+- `status`: `ok`, `waiting` (no such region yet) or `unreachable` (the rest is from the last reading that
+  worked). `name` is null without an entry in the names file, or if the system doesn't tell.
+- `sent_rate` and `received_rate` are null until there are two readings.
+- `state` of a program: `alive`, `dead` or `unknown`.
+- `kind` of an event: `joined`, `left`, `crashed`, `full`, `lost`, `repaired`, `grown`, `created`, `removed`.

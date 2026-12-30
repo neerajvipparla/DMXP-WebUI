@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DMXP WebUI (sample data)</title>
+<style>
+:root{--bar:#cbcbcb;--ground:#e1e1e1;--well:#fff;--cell:#ebebeb;--line:#b4b4b4;--soft:#e4e4e4;
+  --ink:#1b1b1b;--ink2:#525252;--warn:#ffc021;--stop:#c8270d;--onstop:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bar:#2a2a2a;--ground:#393939;--well:#222;--cell:#303030;--line:#565656;--soft:#333;
+  --ink:#ededed;--ink2:#b5b5b5;--warn:#ffc021;--stop:#ff6b4d;--onstop:#1b1b1b;color-scheme:dark}}
+:root[data-theme=dark]{--bar:#2a2a2a;--ground:#393939;--well:#222;--cell:#303030;--line:#565656;--soft:#333;
+  --ink:#ededed;--ink2:#b5b5b5;--warn:#ffc021;--stop:#ff6b4d;--onstop:#1b1b1b;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{display:flex;flex-direction:column;background:var(--ground);color:var(--ink);font:13px/18px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:inherit}button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.q{color:var(--ink2)}
+.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+.bar{display:flex;align-items:center;gap:20px;height:40px;padding:0 16px;background:var(--bar);flex:none}
+.bar>strong{max-width:260px}
+.bar nav{display:flex;align-self:stretch;gap:2px}
+.bar nav a{display:flex;align-items:center;gap:6px;padding:0 12px;text-decoration:none}
+.bar nav a[aria-current]{background:var(--ground);font-weight:600}
+.bar .sp{flex:1}
+.bar select,.bar .plain{background:none;border:0;height:28px;cursor:pointer;color:var(--ink2);max-width:240px}
+.bar .plain:hover,.bar select:hover{color:var(--ink)}
+.alarm{background:var(--stop);color:var(--onstop);padding:8px 16px;flex:none}
+
+.split{flex:1;min-height:0;display:grid;grid-template-columns:minmax(460px,42%) 1fr}
+.left{display:flex;flex-direction:column;min-height:0;min-width:0}
+.right{background:var(--well);overflow:auto;min-width:0}
+.find{display:flex;gap:12px;align-items:center;padding:10px 16px}
+.find input{flex:1;min-width:0;height:28px;border:0;background:var(--well);padding:0 10px}
+.find label{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.g{display:grid;grid-template-columns:minmax(0,1fr) 148px 58px 72px;column-gap:16px;padding:0 16px}
+.gh{color:var(--ink2);font-size:12px;padding-bottom:4px}
+.n{text-align:right}
+.list{overflow:auto;flex:1;min-height:120px}
+.ch{text-decoration:none;padding-top:6px;padding-bottom:6px;align-items:center}
+.ch:hover{background:color-mix(in srgb,var(--well) 45%,transparent)}
+.ch[aria-current]{background:var(--well)}
+.ch:focus-visible{outline-offset:-2px}
+.ch .nm{font-weight:600}.ch .via{margin-left:10px}
+.tape{position:relative;height:10px;background:var(--well);overflow:hidden}
+.ch[aria-current] .tape{background:var(--cell)}
+.tape i{position:absolute;top:0;bottom:0;min-width:2px;background:var(--ink)}
+.w .tape i{background:var(--warn);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 30%,transparent)}.f .tape i{background:var(--stop)}
+.stale .tape i{background:var(--line)}
+.say{grid-column:1/-1;justify-self:start;margin-top:3px;padding:1px 6px;background:var(--warn);color:#1b1b1b}
+.f .say{background:var(--stop);color:var(--onstop)}
+.say.mild{background:none;padding:0;color:var(--ink2)}
+.tot{padding:8px 16px;color:var(--ink2);flex:none}
+.log{flex:none;max-height:30%;overflow:auto;padding:8px 16px 14px;list-style:none}
+.log li{display:grid;grid-template-columns:62px 1fr;gap:8px;padding:2px 0}
+
+.d{padding:20px 24px 40px;max-width:980px}
+.back{display:none}
+h1{font-size:22px;line-height:28px;font-weight:600;overflow-wrap:anywhere}
+h1 span{font-weight:400;color:var(--ink2);font-size:13px;margin-left:6px;white-space:nowrap}
+h2{font-size:13px;font-weight:600}
+.ends{display:flex;justify-content:space-between;gap:24px;margin:16px 0 8px}
+.ends div:last-child{text-align:right}
+.ends b{font-weight:600}
+.hl{background:var(--warn);color:#1b1b1b;padding:1px 6px}.hl.f{background:var(--stop);color:var(--onstop)}
+canvas{display:block;width:100%}
+.cap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:6px 0 0}
+.ring+.ring{margin-top:16px}
+.size{margin-top:20px;display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap}
+.size fieldset{border:0;display:flex;flex-wrap:wrap;gap:2px}
+.size label{position:relative;padding:5px 10px;background:var(--cell);cursor:pointer}
+.size input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+.size label:has(:checked){background:var(--ink);color:var(--well)}
+.size label:has(:disabled){color:var(--ink2);text-decoration:line-through;cursor:not-allowed}
+.size label:has(:focus-visible){outline:2px solid var(--ink);outline-offset:1px}
+.btn{border:0;background:var(--ink);color:var(--well);height:28px;padding:0 12px;cursor:pointer;font-weight:600}
+.btn.alt{background:var(--cell);color:var(--ink);font-weight:400}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.why{margin-top:8px;max-width:74ch}
+.sec{margin-top:28px}
+.chart{position:relative;margin-top:8px}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart text{font:12px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;fill:var(--ink2)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:14px 20px}
+.facts dt{color:var(--ink2)}.facts dd{font-size:15px;line-height:22px}
+pre{font:12px/18px ui-monospace,Menlo,Consolas,monospace;background:var(--cell);padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
+
+.page{flex:1;overflow:auto;background:var(--well);padding:20px 24px 40px}
+table{border-collapse:collapse;width:100%;max-width:1100px}
+th{font-weight:400;color:var(--ink2);text-align:left;font-size:12px;padding:0 24px 6px 0}
+td{padding:7px 24px 7px 0;vertical-align:top;border-top:1px solid var(--soft)}
+td:first-child{max-width:300px}
+th.n,td.n{text-align:right}
+td a{text-underline-offset:3px;text-decoration-color:var(--line)}
+tr.on td{background:var(--cell)}
+.none{padding:48px 24px;max-width:60ch}.none h1{margin-bottom:8px}
+.store{display:grid;grid-template-columns:repeat(16,1fr);gap:3px;margin:10px 0;max-width:980px}
+.store i{height:26px;background:var(--cell)}.store .s{background:var(--ink)}.store .o{background:linear-gradient(to top,var(--ink) 55%,var(--cell) 55%)}
+.sw{display:inline-block;width:10px;height:10px;margin-right:6px;background:var(--ink);vertical-align:-1px}
+.keys{display:flex;gap:6px 20px;flex-wrap:wrap;color:var(--ink2);margin-top:8px}
+
+@media (max-width:900px){
+  html,body{height:auto}
+  .bar{flex-wrap:wrap;height:auto;padding:8px 0 0;gap:4px 12px}
+  .bar>*{margin-left:16px}.bar nav{order:9;width:100%;height:40px;margin:0}.bar nav a{flex:1;justify-content:center}
+  .bar .age{order:1;width:100%}.bar .sp{display:none}.bar>strong{flex:1}.bar .plain{margin-right:16px}.bar select{margin:0;max-width:130px}
+  .split{display:block}.right{display:none;min-height:80vh}
+  .open .left{display:none}.open .right{display:block}
+  .g{grid-template-columns:minmax(0,1fr) 84px 52px;column-gap:12px}.g .r{display:none}
+  .ch{min-height:44px}.log{max-height:none}.list{overflow:visible}
+  .d,.page{padding:16px}.back{display:inline-block;margin-bottom:12px;padding:6px 0}
+  .size label{padding:10px 12px}.btn{height:40px}
+  thead{display:none}table,tbody,tr,td{display:block}td{border:0;padding:2px 0;max-width:none!important}tr{border-top:1px solid var(--soft);padding:8px 0;display:block}
+  td.n{text-align:left}td[data-l]:before{content:attr(data-l) " ";color:var(--ink2)}
+  .store{grid-template-columns:repeat(8,1fr)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="bar" id="bar"></header>
+<div id="alarm" role="status"></div>
+<main id="main" style="display:contents"></main>
+<div class="sr" aria-live="polite" id="live"></div>
+<script>
+(() => {
+"use strict";
+/* ================= sample model ================= */
+const SLOT = 1088, MB = 1048576, TABLES = 262144, N = 60, FUT = 40, STEP = 15;
+let seed = 11;
+const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const noise = a => 1 - a + 2 * a * rnd();
+let M;
+
+function makeModel(scn){
+  seed = 11;
+  const now = Date.now();
+  const m = {scn, now, readAt: now, region:{name:"trio-test", size:128*MB}, channels:[], programs:[], events:[],
+    store:{chunk:32*MB, max:32, live:0, sealed:0, used:0, unread:0}};
+  let pid = 4101;
+  const prog = (name, ago=14200, state="alive") => {
+    const p = {pid: ++pid, name, started: now - ago*1000, state, sends:[], receives:[]};
+    m.programs.push(p); return p;
+  };
+  /* rate(i) -> [sent/s, received/s] for reading i of N (N-1 is the latest) */
+  const chan = (id, label, cap, total, w0, rate, extra={}) => {
+    const c = {id, label, cap, lost:0, repaired:0, corrupt:0, old:0, oldUnread:false, hist:[], ...extra};
+    let w = w0, tail = total;
+    for (let i = 0; i < N; i++) {
+      let [s, r] = rate(i, w);
+      const room = cap - w + r*STEP;
+      s = Math.min(s, room / STEP);
+      const nw = Math.max(0, Math.min(cap, Math.round(w + (s - r)*STEP)));
+      tail += Math.round(s*STEP);
+      c.hist.push({w:nw, s, r, t: now - (N-1-i)*STEP*1000});
+      w = nw;
+    }
+    c.tail = tail; c.head = tail - w; c.base = rate(N-1, w);
+    m.channels.push(c); return c;
+  };
+  const steady = (rate, mean, jit=.05, max=40, at=24) => (i, w) => { const s = rate*noise(jit); return [s, Math.max(0, s + (w - at + (rnd()-.5)*max*.6)/STEP)]; };
+  const link = (p, sends=[], receives=[]) => { p.sends.push(...sends); p.receives.push(...receives); };
+  const ev = (ago, text, kind="flowing", ch) => m.events.push({t: now - ago*1000, text, kind, ch});
+
+  if (scn === "empty") return m;
+  if (scn === "many") { many(m, chan, prog, link, ev, steady); return m; }
+
+  const crashed = scn === "crashed";
+  const server = prog("server"), rust = prog("rustproc"), py = [prog("python ai.py"), prog("python ai.py"), prog("python ai.py", 420)];
+  const logw = prog("log-writer"), agent = prog("metrics-agent", 3200);
+  link(server, [1,10], [3]);
+  link(rust, [2], [1]);
+  py.forEach(p => link(p, [3], [2]));
+  link(logw, [], [10]);
+  link(agent, [20]);
+
+  const dead = i => crashed && i >= N-3;
+  chan(1, "jobs", 1024, 512408113, 14, (i, w) => dead(i) ? [36000, 0] : steady(36000, 0, .05, 30, 18)(i, w), crashed ? {lost:1} : {});
+  chan(2, "features", 1024, 512407090, 22, (i, w) => dead(i) ? [0, i===N-3 ? 3 : 0] : steady(36000, 0, .05, 40, 22)(i, w), crashed ? {repaired:1} : {});
+  chan(3, "replies", 1024, 512405870, 9, (i, w) => dead(i) ? [0, 0] : steady(36000, 0, .05, 40, 14)(i, w));
+  chan(10, "logs", 4096, 12930551, 31, steady(900, 0, .14, 90, 60), {old:1024});
+  if (scn === "healthy" || crashed) {
+    const reader = prog("metrics-reader"); link(reader, [], [20]);
+    chan(20, "metrics", 1024, 4410, 4, (i, w) => { const s = .87*noise(.25); return [s, Math.max(0, s + (w-4)/STEP)]; });
+  } else {
+    chan(20, "metrics", 1024, 4410, 56, () => [.88*noise(.2), 0]);
+    ev(905, "metrics-reader left (pid 4110). Nothing receives from metrics now.", "stuck", 20);
+  }
+  ev(420, "python ai.py joined (pid 4106)", "flowing");
+  if (crashed) {
+    rust.state = "dead";
+    ev(45, "rustproc stopped without leaving (pid 4103)", "dead", 1);
+    ev(44, "jobs is full. Sends from server are refused.", "full", 1);
+    ev(43, "jobs: 1 message was taken and never delivered", "full", 1);
+    ev(43, "features: 1 slot repaired", "flowing", 2);
+  }
+  m.store = {chunk:32*MB, max:32, live:9, sealed:8, used:253755392, unread: crashed ? 0 : 1};
+  return m;
+}
+
+function many(m, chan, prog, link, ev, steady){
+  const areas = ["orders","billing","search","media","notify","audit","ingest","ledger","thumbnails","mail"];
+  const kinds = ["jobs","events","replies","retries","dead-letter-review"];
+  const hubs = [prog("api-gateway"), prog("scheduler"), prog("ingest-coordinator")];
+  const workers = areas.map(a => prog(a + "-worker"));
+  const long = prog("recommendation-feature-backfill-worker --shard=eu-central-1 --tenant=enterprise-customer-0000451");
+  for (let i = 0; i < 200; i++) {
+    const a = areas[i % areas.length], label = i === 7 ? "billing-reconciliation-retry-queue-for-enterprise-tenants-eu-central" : a + "-" + kinds[(i/10|0) % kinds.length] + (i >= 50 ? "-" + (i/50|0) : "");
+    const cap = i === 3 ? 1048576 : i % 9 === 0 ? 4096 : 1024;
+    const big = i === 3, stuck = i === 41 || i === 97, filling = i === 7, full = i === 63, idle = i % 7 === 5;
+    const rate = big ? 4200000 : idle ? 0 : Math.round(20 + rnd()*rnd()*24000);
+    chan(i, i === 120 ? "" : label, cap, big ? 9007100000000000 : Math.round(rnd()*9e7), stuck ? 120 : filling ? 310 : full ? 1024 : idle ? 0 : Math.round(rnd()*30),
+      stuck ? () => [.03, 0] : filling ? () => [.71, .0] : full ? () => [400, 0] : idle ? () => [0,0] : steady(rate, 0, .08, 30, 2 + i % 23));
+    link(hubs[i % 3], [i]);
+    if (!stuck && !full && !filling) link(i === 7 ? long : workers[i % areas.length], [], [i]);
+  }
+  link(long, [], [8]);
+  m.channels[11].lost = 1284003;
+  m.store = {chunk:32*MB, max:32, live:31, sealed:30, used:998244352, unread:48211};
+  m.region = {name:"production-shared-region-eu-central-1-primary", size:2048*MB};
+  ev(300, "billing-reconciliation-retry-queue-for-enterprise-tenants-eu-central has no receiver", "stuck", 7);
+}
+
+function step(){
+  const m = M;
+  if (m.scn === "offline") return;
+  m.now += STEP*1000; m.readAt = Date.now();
+  for (const c of m.channels) {
+    const last = c.hist[c.hist.length-1];
+    const rec = m.programs.some(p => p.state === "alive" && p.receives.includes(c.id));
+    const snd = m.programs.some(p => p.state === "alive" && p.sends.includes(c.id));
+    let s = snd ? c.base[0]*noise(.05) : 0;
+    let r = rec ? (c.base[1] > 0 ? Math.max(0, s + (rnd()-.5)*(s < 5 ? .2 : 2)) : c.base[0]) : 0;
+    s = Math.min(s, (c.cap - last.w)/STEP + r);
+    const w = Math.max(0, Math.min(c.cap, Math.round(last.w + (s-r)*STEP)));
+    c.tail += Math.round(s*STEP); c.head = c.tail - w;
+    if (c.carried) c.carried = Math.max(0, c.carried - Math.round(r*STEP));
+    c.hist.push({w, s, r, t:m.now}); c.hist.shift();
+  }
+}
+
+/* ================= derived ================= */
+const esc = v => String(v).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+const int = n => Math.round(n).toLocaleString("en-US");
+const short = n => n >= 1e12 ? (n/1e12).toFixed(1)+"T" : n >= 1e9 ? (n/1e9).toFixed(1)+"B" : n >= 1e7 ? (n/1e6).toFixed(1)+"M" : int(n);
+const rate = r => r <= 0 ? "0" : r < 10 ? r.toFixed(1) : r >= 1e6 ? (r/1e6).toFixed(1)+"M" : int(r);
+const bytes = b => b >= 1073741824 ? (b/1073741824).toFixed(1).replace(/\.0$/,"")+" GB" : b >= MB ? (b/MB).toFixed(1)+" MB" : b >= 1024 ? (b/1024).toFixed(0)+" KB" : b+" B";
+const dur = s => s < 90 ? Math.max(1,Math.round(s))+" s" : s < 5400 ? Math.round(s/60)+" min" : s < 172800 ? Math.round(s/3600)+" h" : Math.round(s/86400)+" days";
+const clock = t => new Date(t).toLocaleTimeString("en-GB");
+const plural = (n, w) => int(n) + " " + w + (n === 1 ? "" : "s");
+const name = c => c.label || "channel " + c.id;
+const who = (c, k) => M.programs.filter(p => p[k].includes(c.id));
+const alive = l => l.filter(p => p.state === "alive");
+
+function info(c){
+  const h = c.hist, last = h[h.length-1];
+  const avg = (k, n=8) => h.slice(-n).reduce((a,x) => a+x[k], 0)/Math.min(n,h.length);
+  const w = c.tail - c.head, sent = last.s, got = last.r;
+  const net = avg("s") - avg("r");
+  const grewBy = w - h[h.length-9].w;
+  const senders = who(c,"sends"), receivers = who(c,"receives");
+  const noRecv = !alive(receivers).length;
+  const held = w - (c.carried || 0), room = c.cap - held;
+  let ttf = null;
+  if (room > 0 && net > 0 && (grewBy > Math.max(8, c.cap*.04) || (noRecv && net > .01))) ttf = room/net;
+  let state = "flowing", word = "Flowing";
+  if (room <= 0) { state = "full"; word = "Full"; }
+  else if ((ttf !== null && ttf < 3600) || held >= c.cap*.75) { state = "filling"; word = "Filling"; }
+  else if (noRecv && w > 0) { state = "stuck"; word = "No receiver"; }
+  else if (avg("s",4) < .001 && avg("r",4) < .001) { state = "idle"; word = "Idle"; }
+  return {c, w, sent, got, net, ttf, senders, receivers, noRecv, state, word, fill: w/c.cap,
+    rank: {full:0, filling:1, stuck:2, flowing:3, idle:4}[state]};
+}
+const all = () => M.channels.map(info);
+const byTrouble = (a,b) => a.rank - b.rank || (a.ttf ?? 1e12) - (b.ttf ?? 1e12) || b.c.lost - a.c.lost || a.c.id - b.c.id;
+const offline = () => M.scn === "offline";
+/* ================= state and address ================= */
+const SCENES = [["filling","a channel is filling"],["healthy","all healthy"],["crashed","a program crashed"],["empty","no channels"],["offline","region unreachable"],["many","200 channels"]];
+const S = {scn:"filling", route:"", q:"", bad:false, changes:false, pick:null, peek:null, note:"", theme:""};
+const $ = s => document.querySelector(s);
+const params = () => { const p = new URLSearchParams(); if (S.scn !== "filling") p.set("s", S.scn); if (S.changes) p.set("changes","on"); const t = p.toString(); return t ? "?"+t : ""; };
+const href = r => "#/" + r + params();
+function readHash(){
+  const [path, qs] = location.hash.replace(/^#\/?/, "").split("?"), p = new URLSearchParams(qs || "");
+  const scn = SCENES.some(s => s[0] === p.get("s")) ? p.get("s") : "filling";
+  S.changes = p.get("changes") === "on"; S.route = path;
+  if (!M || scn !== S.scn) {
+    S.scn = scn; S.q = ""; S.bad = false; M = makeModel(scn === "offline" ? "filling" : scn);
+    if (scn === "offline") { M.scn = "offline"; M.now -= 126000; M.readAt = Date.now() - 126000;
+      M.channels.forEach(c => c.hist.forEach(h => h.t -= 126000)); M.events.forEach(e => e.t -= 126000); }
+  }
+}
+const usedBytes = () => TABLES + M.channels.reduce((a,c) => a + (c.cap + c.old)*SLOT, 0);
+const cls = i => offline() ? "stale" : i.state === "full" ? "f" : i.state === "filling" || i.state === "stuck" ? "w" : "";
+function trouble(i){
+  if (offline()) return "";
+  const dead = i.receivers.find(p => p.state === "dead");
+  const nobody = dead ? dead.name + " crashed" : "Nobody receives";
+  if (i.state === "full") return i.noRecv ? `Full. ${nobody}, so sends are refused` : "Full. Sends are refused";
+  if (i.state === "filling") return (i.noRecv ? nobody + ". " : "Receivers are too slow. ") + (i.ttf !== null ? "Full in " + dur(i.ttf) : Math.floor(i.fill*100) + "% full");
+  if (i.state === "stuck") return nobody;
+  return "";
+}
+
+/* ================= list ================= */
+/* The ring laid flat, with the unread messages where they really are. */
+function tape(i){
+  const c = i.c, held = Math.min(c.cap, i.w - (c.carried || 0)); if (held <= 0) return `<div class="tape"></div>`;
+  const a = (c.tail - held) % c.cap / c.cap, l = held / c.cap, pc = x => (x*100).toFixed(2) + "%";
+  const first = Math.min(l, 1 - a);
+  return `<div class="tape"><i style="left:min(${pc(a)},calc(100% - 2px));width:${pc(first)}"></i>${l > first ? `<i style="left:0;width:${pc(l-first)}"></i>` : ""}</div>`;
+}
+const short1 = l => { const n = [...new Set(l.map(p => p.name))]; return n.length ? n[0] + (l.length > 1 ? " ×" + l.length : "") : "nobody"; };
+const via = i => `${short1(i.senders)} to ${short1(i.receivers)}`;
+function rowHtml(i, cur){
+  const c = i.c, t = trouble(i);
+  return `<a class="g ch ${cls(i)}" href="${href("channel/"+c.id)}" data-id="${c.id}" ${cur === c.id ? 'aria-current="true"' : ""} title="${esc(name(c))}">
+<span class="cut"><span class="nm">${esc(name(c))}</span><span class="q via">${esc(via(i))}</span></span>${tape(i)}<span class="n">${short(i.w)}</span><span class="n r">${offline() ? "?" : rate(i.got)}</span>
+${t ? `<span class="say cut">${esc(t)}</span>` : c.lost ? `<span class="say mild">${int(c.lost)} lost</span>` : ""}</a>`;
+}
+function rows(){
+  const q = S.q.trim().toLowerCase();
+  return all().filter(i => (!S.bad || i.rank < 3 || i.c.lost) && (!q || (name(i.c)+" "+i.c.id+" "+[...i.senders,...i.receivers].map(p => p.name).join(" ")).toLowerCase().includes(q))).sort(byTrouble);
+}
+function listHtml(cur){
+  const r = rows(), sum = k => r.reduce((a,i) => a+i[k], 0);
+  return `<div class="g gh"><span>Channel</span><span>Ring</span><span class="n">Waiting</span><span class="n r">Received/s</span></div>
+<div class="list" id="list">${r.length ? r.map(i => rowHtml(i, cur)).join("") : `<p class="tot">No channel matches.</p>`}</div>
+<p class="tot">${plural(r.length,"channel")}${offline() ? "" : `, ${rate(sum("sent"))} sent and ${rate(sum("got"))} received a second`}</p>`;
+}
+function logHtml(){
+  const ev = [...M.events].sort((a,b) => b.t - a.t).slice(0,6);
+  return ev.length ? `<ul class="log" aria-label="What changed">${ev.map(e => `<li><time class="q">${clock(e.t)}</time><span>${e.ch != null ? `<a href="${href("channel/"+e.ch)}" style="text-decoration:none">${esc(e.text)}</a>` : esc(e.text)}</span></li>`).join("")}</ul>` : "";
+}
+
+/* ================= one channel ================= */
+function people(list, none){
+  if (!list.length) return `<b>${none}</b>`;
+  const g = new Map(); list.forEach(p => { const k = p.name+p.state, e = g.get(k) || {p,n:0}; e.n++; g.set(k,e); });
+  return [...g.values()].map(({p,n}) => `<a href="${href("program/"+p.pid)}"><b>${esc(p.name)}</b></a>${n > 1 ? " ×"+n : ""}${p.state === "dead" ? ' <span class="hl f">crashed</span>' : ""}`).join(", ");
+}
+function sizes(c){ const k = [2,4,16,64].map(x => c.cap*x); return k; }
+function growHtml(i){
+  const c = i.c, free = M.region.size - usedBytes(), pick = S.pick;
+  if (offline()) return "";
+  const opts = sizes(c).map(k => `<label title="${k*SLOT > free ? "Does not fit: " + bytes(free) + " free" : bytes(k*SLOT)}"><input type="radio" name="size" value="${k}" ${pick === k ? "checked" : ""} ${k*SLOT > free ? "disabled" : ""}>${int(k)}</label>`).join("");
+  let more = "";
+  if (S.note) more = `<p class="why">${esc(S.note)}</p>`;
+  else if (pick) {
+    const t = i.net > 0 && i.ttf !== null ? ` At this rate they last ${dur(pick/i.net)}.` : "";
+    more = `<p class="why">Adds a ring of ${int(pick)} slots and takes ${bytes(pick*SLOT)} of the ${bytes(free)} free. Unread messages stay in the present ring and are received first.${t}${i.noRecv ? " It still needs a receiver." : ""}</p>
+${S.changes ? "" : `<p class="why q">This WebUI is read-only until its operator allows changes.</p>`}<p class="why">${S.changes ? `<button class="btn" data-a="grow">Grow to ${int(pick)}</button>` : `<button class="btn" disabled>Grow to ${int(pick)}</button> <button class="btn alt" data-a="allow">Allow in this sample</button>`} <button class="btn alt" data-a="unpick">Cancel</button></p>`;
+  }
+  return `<div class="size"><span>Grow to</span><fieldset><legend class="sr">New number of slots</legend>${opts}</fieldset></div>${more}`;
+}
+function detailHtml(id){
+  const c = M.channels.find(x => x.id === id);
+  if (!c) return `<div class="none"><h1>No channel ${esc(id)}</h1><p>It was removed, or never existed.</p></div>`;
+  const i = info(c), carried = c.carried || 0, held = Math.min(c.cap, i.w - carried), t = trouble(i);
+  return `<div class="d"><a class="back" href="${href("channels")}">All channels</a>
+<h1>${esc(name(c))}<span>channel ${c.id}</span></h1>
+${t ? `<p style="margin-top:6px"><span class="hl ${i.state === "full" ? "f" : ""}">${esc(t)}</span></p>` : ""}
+<div class="ends"><div><span class="q">Sent by</span> ${people(i.senders,"nobody")}<br>${offline() ? "" : rate(i.sent) + " a second"}</div>
+<div><span class="q">Received by</span> ${people(i.receivers,"nobody")}<br>${offline() ? "" : rate(i.got) + " a second"}</div></div>
+${carried ? `<div class="ring"><canvas id="r0" role="img" aria-label="Old ring, ${int(carried)} unread"></canvas><p class="cap"><b>${int(carried)} unread in the old ring</b><span class="q">Emptied first</span></p></div>` : ""}
+<div class="ring"><canvas id="r1" role="img" aria-label="${int(held)} of ${int(c.cap)} slots taken"></canvas>
+<p class="cap"><b>${int(held)} of ${int(c.cap)} slots taken</b><span class="q">${c.cap > 4096 ? "One square is " + int(c.cap/4096) + " slots. " : ""}Next write goes to slot ${int(c.tail % c.cap)}</span></p></div>
+${growHtml(i)}
+${S.pick ? `<div class="ring" style="margin-top:14px"><canvas id="r2" role="img" aria-label="New ring of ${int(S.pick)} empty slots"></canvas><p class="cap"><b>${int(S.pick)} new slots</b><span class="q">Preview${S.pick > 4096 ? ", one square is " + int(S.pick/4096) + " slots" : ""}</span></p></div>` : ""}
+<div class="sec"><h2>Waiting, last 15 minutes</h2><div class="chart" id="hist"></div></div>
+<dl class="facts sec"><div><dt>Sent</dt><dd>${short(c.tail)}</dd></div><div><dt>Received</dt><dd>${short(c.head)}</dd></div><div><dt>Lost</dt><dd>${c.lost ? `<span class="hl f">${int(c.lost)}</span>` : "0"}</dd></div><div><dt>Slots repaired</dt><dd>${c.repaired}</dd></div><div><dt>Corrupt</dt><dd>${c.corrupt}</dd></div><div><dt>Memory</dt><dd>${bytes((c.cap+c.old)*SLOT)}</dd></div></dl>
+${i.w > 0 && !offline() ? `<div class="sec"><h2>Next message</h2>${S.peek === c.id ? `<pre>{"host":"web-3","cpu":0.41,"at":1798650117}</pre>` : `<p style="margin-top:8px"><button class="btn alt" data-a="peek">Show contents</button> <span class="q">Reading it here doesn’t take it from the queue.</span></p>`}</div>` : ""}</div>`;
+}
+function paint(id, cap, from, count, colour){
+  const cv = $("#"+id); if (!cv) return;
+  const cells = Math.min(cap, 4096), cols = cells > 1024 ? 128 : Math.min(64, cells), nrows = Math.ceil(cells/cols), per = cap/cells;
+  const W = cv.clientWidth, full = W/(cells > 1024 ? 128 : 64), size = Math.max(3, Math.min(full, 13)), gap = size > 7 ? 2 : 1, dpr = devicePixelRatio || 1;
+  const H = Math.ceil(nrows*size), st = getComputedStyle(document.documentElement);
+  cv.width = W*dpr; cv.height = H*dpr; cv.style.height = H+"px";
+  const g = cv.getContext("2d"); g.scale(dpr,dpr);
+  const off = st.getPropertyValue("--cell"), on = st.getPropertyValue(colour);
+  for (let k = 0; k < cells; k++) {
+    const a = Math.floor(k*per), d = (a - from + cap) % cap;
+    g.fillStyle = count > 0 && (d < count || (per > 1 && (from - a + cap) % cap < per)) ? on : off;
+    g.fillRect(k%cols*full, Math.floor(k/cols)*size, full-gap, size-gap);
+  }
+}
+function draw(){
+  const id = current(), c = M.channels.find(x => x.id === id);
+  if (c && $("#r1")) {
+    const i = info(c), carried = c.carried || 0, held = Math.min(c.cap, i.w - carried);
+    const col = offline() ? "--line" : i.state === "full" ? "--stop" : cls(i) === "w" ? "--warn" : "--ink";
+    paint("r1", c.cap, (c.tail - held) % c.cap, held, col);
+    if (carried) paint("r0", c.oldCap, c.head % c.oldCap, carried, "--ink");
+    if (S.pick) paint("r2", S.pick, 0, 0, "--ink");
+    history_(i);
+  }
+  mapDraw();
+}
+function history_(i){
+  const el = $("#hist"), c = i.c, W = el.clientWidth, H = 96, top = 18, peak = Math.max(...c.hist.map(h => h.w), 1);
+  const near = peak > c.cap*.25, max = near ? c.cap : Math.max(8, 2**Math.ceil(Math.log2(peak*1.25)));
+  const fut = i.ttf !== null && i.ttf < 3600 && !offline(), X = fut ? W*.7 : W, bw = X/N, y = v => top + H - Math.min(1, v/max)*H;
+  const bars = c.hist.map((h,k) => `<rect x="${(k*bw).toFixed(1)}" y="${y(h.w).toFixed(1)}" width="${Math.max(1,bw-1).toFixed(1)}" height="${(top+H-y(h.w)).toFixed(1)}" fill="var(${offline() ? "--line" : h.w >= c.cap ? "--stop" : cls(i) === "w" ? "--warn" : "--ink"})"><title>${clock(h.t)}: ${int(h.w)} waiting, ${rate(h.s)} sent and ${rate(h.r)} received a second</title></rect>`).join("");
+  const span = N*STEP, end = fut ? Math.min(W, X + (W-X)*Math.min(1, i.ttf/(span*.43))) : 0;
+  el.innerHTML = `<svg height="${top+H+20}" role="img" aria-label="Waiting messages over 15 minutes, now ${int(i.w)}">
+<line x1="0" x2="${W}" y1="${top}" y2="${top}" stroke="var(--line)"/><text x="0" y="12">${near ? int(c.cap) + ", full" : int(max)}</text>
+${bars}
+${fut ? `<path d="M${X} ${y(i.w).toFixed(1)}L${end.toFixed(1)} ${end < W ? top : y(i.w + (c.cap-i.w)*((span*.43)/i.ttf)).toFixed(1)}" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 3"/><text x="${X+8}" y="${top+44}">full in ${dur(i.ttf)}</text>` : ""}
+<text x="0" y="${top+H+16}">15 min ago</text><text x="${X}" y="${top+H+16}" text-anchor="end">${offline() ? clock(M.now) : "now"}</text></svg>`;
+}
+
+/* ================= programs and memory ================= */
+const links = ids => ids.length ? ids.slice(0,4).map(id => `<a href="${href("channel/"+id)}">${esc(name(M.channels.find(c => c.id === id)))}</a>`).join(", ") + (ids.length > 4 ? ` and ${ids.length-4} more` : "") : `<span class="q">nothing</span>`;
+function programs(pid){
+  if (!M.programs.length) return `<div class="page"><p>No program has this region open.</p></div>`;
+  const l = [...M.programs].sort((a,b) => (b.state === "dead") - (a.state === "dead") || a.name.localeCompare(b.name) || a.pid - b.pid);
+  return `<div class="page"><table><thead><tr><th>Program</th><th>Process</th><th>Sends to</th><th>Receives from</th><th class="n">Running</th></tr></thead><tbody>${l.map(p => `<tr class="${pid === p.pid ? "on" : ""}" id="p${p.pid}"><td><b style="overflow-wrap:anywhere">${esc(p.name)}</b></td><td data-l="Process">${p.pid}</td><td data-l="Sends to">${links(p.sends)}</td><td data-l="Receives from">${links(p.receives)}</td><td class="n" data-l="">${offline() ? "?" : p.state === "dead" ? '<span class="hl f">crashed</span>' : dur((Date.now()-p.started)/1000)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function memory(){
+  const used = usedBytes(), size = M.region.size, s = M.store, r = [...M.channels].sort((a,b) => b.cap+b.old-a.cap-a.old || a.id-b.id).slice(0,20);
+  return `<div class="page"><h2>Region: ${bytes(used)} of ${bytes(size)} used</h2><div style="max-width:980px;margin-top:10px"><canvas id="map" role="img" aria-label="${bytes(used)} of ${bytes(size)} used"></canvas></div>
+<p class="keys"><span>One square is ${bytes(size/2048)}</span><span><i class="sw"></i>rings</span><span><i class="sw" style="background:var(--line)"></i>old rings, taken until the channel is removed</span><span><i class="sw" style="background:var(--cell)"></i>free</span></p>
+<div class="sec"><h2>Messages over 921 bytes: ${s.live} of ${s.max} chunks used</h2><div class="store" role="img" aria-label="${s.sealed} full chunks, ${s.live-s.sealed} being filled, ${s.max-s.live} free">${Array.from({length:s.max},(_,k) => `<i class="${k < s.sealed ? "s" : k < s.live ? "o" : ""}"></i>`).join("")}</div>
+<p class="q">${bytes(s.chunk)} each. ${bytes(s.used)} held, ${plural(s.unread,"message")} unread.${s.live >= s.max-1 ? ' <span class="hl">Nearly full. Large sends fail when no chunk is free.</span>' : ""}</p></div>
+${r.length ? `<table class="sec"><thead><tr><th>${M.channels.length > 20 ? "Largest channels" : "Channel"}</th><th class="n">Slots</th><th class="n">Ring</th><th class="n">Old rings</th></tr></thead><tbody>${r.map(c => `<tr><td><a href="${href("channel/"+c.id)}">${esc(name(c))}</a></td><td class="n" data-l="Slots">${int(c.cap)}</td><td class="n" data-l="Ring">${bytes(c.cap*SLOT)}</td><td class="n" data-l="Old rings">${c.old ? bytes(c.old*SLOT) : "none"}</td></tr>`).join("")}</tbody></table>` : ""}</div>`;
+}
+function mapDraw(){
+  const cv = $("#map"); if (!cv) return;
+  const cols = innerWidth < 900 ? 64 : 128, cells = 2048, W = cv.clientWidth, z = W/cols, H = Math.ceil(cells/cols*Math.min(z,9)), h = Math.min(z,9), dpr = devicePixelRatio||1, st = getComputedStyle(document.documentElement);
+  cv.width = W*dpr; cv.height = H*dpr; cv.style.height = H+"px"; const g = cv.getContext("2d"); g.scale(dpr,dpr);
+  const per = M.region.size/cells, kind = new Array(cells).fill("--cell"); let at = TABLES;
+  const mark = (b, k) => { for (let q = Math.floor(at/per); q < Math.ceil((at+b)/per) && q < cells; q++) kind[q] = k; at += b; };
+  M.channels.forEach(c => { if (c.old) mark(c.old*SLOT, "--line"); mark(c.cap*SLOT, "--ink"); });
+  kind.forEach((k,q) => { g.fillStyle = st.getPropertyValue(k); g.fillRect(q%cols*z, Math.floor(q/cols)*h, z-1, h-1); });
+}
+
+/* ================= frame ================= */
+const tab = () => S.route.split("/")[0].startsWith("program") ? "programs" : S.route.startsWith("memory") ? "memory" : "channels";
+function current(){ const m = S.route.match(/^channel\/(\d+)$/); if (m) return +m[1]; if (S.route.startsWith("channel/")) return -1; const r = rows(); return r.length ? r[0].c.id : -1; }
+function age(){
+  const s = Math.max(0, Math.round((Date.now()-M.readAt)/1000));
+  return offline() ? `Last read ${dur(s)} ago` : `Read ${s} s ago, every 15 s`;
+}
+function bar(){
+  const t = tab(), a = (k, l, n) => `<a href="${href(k)}" ${t === k ? 'aria-current="page"' : ""}>${l}${n != null ? ` <span class="q">${n}</span>` : ""}</a>`;
+  const dark = S.theme ? S.theme === "dark" : matchMedia("(prefers-color-scheme:dark)").matches;
+  $("#bar").innerHTML = `<strong class="cut" title="Region ${esc(M.region.name)}">${esc(M.region.name)}</strong><nav aria-label="Pages">${a("channels","Channels",M.channels.length)}${a("programs","Programs",M.programs.length)}${a("memory","Memory")}</nav><span class="sp"></span>
+<span class="q age" id="age">${age()}</span><select id="scene" aria-label="Sample data">${SCENES.map(s => `<option value="${s[0]}" ${s[0] === S.scn ? "selected" : ""}>Sample: ${s[1]}</option>`).join("")}</select><button class="plain" data-a="theme">${dark ? "Light" : "Dark"}</button>`;
+  $("#alarm").innerHTML = offline() ? `<p class="alarm">Can’t read ${esc(M.region.name)}. Everything here is from ${clock(M.now)}. Trying again every 15 s.</p>` : "";
+}
+function render(){
+  const list = $("#list"), top = list ? list.scrollTop : 0, right = $(".right"), rt = right ? right.scrollTop : 0;
+  const f = document.activeElement, fk = f && (f.id ? "#"+f.id : f.dataset?.id ? `[data-id="${f.dataset.id}"]` : f.dataset?.a ? `[data-a="${f.dataset.a}"]` : f.name === "size" ? `[name=size][value="${f.value}"]` : ""), sel = f?.selectionStart;
+  bar();
+  const t = tab(), main = $("#main");
+  if (t === "programs") main.innerHTML = programs(+S.route.split("/")[1]);
+  else if (t === "memory") main.innerHTML = memory();
+  else if (!M.channels.length) main.innerHTML = `<div class="page"><div class="none"><h1>No channels yet</h1><p>A channel appears here after a program first sends to it. Point one at this region:</p><pre>DMXP_REGION=${esc(M.region.name)}</pre></div></div>`;
+  else {
+    const id = current();
+    main.innerHTML = `<div class="split ${S.route.startsWith("channel/") ? "open" : ""}"><section class="left" aria-label="Channels"><div class="find"><input id="q" type="search" placeholder="Find a channel or program" aria-label="Find a channel or program" value="${esc(S.q)}"><label><input type="checkbox" id="bad" ${S.bad ? "checked" : ""}>Only problems</label></div>${listHtml(id)}${logHtml()}</section><section class="right" aria-label="Selected channel">${detailHtml(id)}</section></div>`;
+  }
+  if ($("#list")) $("#list").scrollTop = top; if ($(".right")) $(".right").scrollTop = rt;
+  if (fk) { const e = $(fk); if (e) { e.focus({preventScroll:true}); if (fk === "#q") e.setSelectionRange(sel, sel); } }
+  draw();
+}
+document.addEventListener("input", e => {
+  if (e.target.id === "q") { S.q = e.target.value; render(); }
+  if (e.target.id === "bad") { S.bad = e.target.checked; render(); }
+  if (e.target.id === "scene") { S.q = ""; S.bad = false; location.hash = "#/" + (S.route.startsWith("channel/") || S.route.startsWith("program/") ? "" : S.route) + (e.target.value === "filling" ? "" : "?s=" + e.target.value); }
+  if (e.target.name === "size") { S.pick = +e.target.value; S.note = ""; render(); }
+});
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return;
+  if (a === "theme") { const dark = S.theme ? S.theme === "dark" : matchMedia("(prefers-color-scheme:dark)").matches; S.theme = dark ? "light" : "dark"; document.documentElement.dataset.theme = S.theme; }
+  if (a === "peek") S.peek = current();
+  if (a === "unpick") S.pick = null;
+  if (a === "allow") { S.changes = true; history.replaceState(null, "", "#/" + S.route + params()); }
+  if (a === "grow") {
+    const c = M.channels.find(x => x.id === current()), was = c.cap;
+    if (c.carried > 0) S.note = "Not grown. Messages from before the last growth are still unread, and DMXP keeps only two rings. Receive those first, then try again.";
+    else {
+      c.oldCap = was; c.carried = c.tail - c.head; c.old += was; c.cap = S.pick; S.note = "";
+      M.events.push({t:Date.now(), text:`${name(c)} grew from ${int(was)} to ${int(c.cap)} slots`, ch:c.id});
+      $("#live").textContent = `Grown to ${int(c.cap)} slots`;
+    }
+    S.pick = null;
+  }
+  render();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "/" && !/INPUT|SELECT/.test(document.activeElement.tagName) && $("#q")) { e.preventDefault(); $("#q").focus(); }
+  if (/Arrow(Up|Down)/.test(e.key) && document.activeElement?.classList.contains("ch")) {
+    const n = e.key === "ArrowDown" ? document.activeElement.nextElementSibling : document.activeElement.previousElementSibling;
+    if (n) { e.preventDefault(); n.focus(); if (innerWidth > 900) location.replace(n.href); }
+  }
+});
+window.addEventListener("hashchange", () => { S.pick = null; S.note = ""; S.peek = null; readHash(); render(); const r = $(".right"); if (r) r.scrollTop = 0; });
+window.addEventListener("resize", draw);
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change", render);
+setInterval(() => {
+  if (!offline() && Date.now() - M.readAt >= 15000) { step(); if (document.activeElement?.id === "scene") $("#age").textContent = age(); else render(); }
+  else $("#age").textContent = age();
+}, 1000);
+readHash(); render();
+})();
+</script>
+</body>
+</html>
