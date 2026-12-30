@@ -11,7 +11,7 @@ Everything is JSON. Times are milliseconds since 1970, sizes are bytes, rates ar
 | `GET /api/channels/{id}/next` | `{"message": null}` or `{"message": {size, message_type, sender_pid, text, is_hex, is_cut}}` |
 | `POST /api/channels/{id}/grow` with `{"capacity": 4096}` | `{"capacity": 4096}` |
 
-An error is `{"error": "a sentence for people"}` with status 400, 403, 404, 405, 409, 413 or 503.
+An error is `{"error": "a sentence for people"}` with status 400, 403, 404, 405, 409, 413, 500 or 503.
 
 Every request needs a `Host` that names this machine (`localhost`, `127.0.0.1` or `[::1]`, any port).
 A `POST` also needs `Content-Type: application/json` and the header `X-DMXP-WebUI: 1`; if it has an
