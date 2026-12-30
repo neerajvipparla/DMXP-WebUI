@@ -32,7 +32,13 @@ fn name_from(path: &str, arguments: &[String]) -> Option<String> {
     if program.is_empty() {
         return None;
     }
-    let mut name = program.to_owned();
+    // Apple's framework build calls itself "Python".
+    let mut name = if program == "Python" {
+        "python"
+    } else {
+        program
+    }
+    .to_owned();
     if let Some(script) = script(program, arguments.get(1..).unwrap_or_default()) {
         name.push(' ');
         name.push_str(&script);
