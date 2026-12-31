@@ -222,7 +222,7 @@ impl Tracker {
                 let seconds = now.at.saturating_duration_since(sample.at).as_secs_f64();
                 (sample, seconds)
             };
-            let per_second = |n: f64, seconds: f64| (seconds > 0.0).then(|| n / seconds);
+            let per_second = |n: f64, seconds: f64| (seconds > 0.0).then_some(n / seconds);
 
             let (previous, seconds) = back(1);
             let sent_rate = per_second(raw.tail.saturating_sub(previous.tail) as f64, seconds);
