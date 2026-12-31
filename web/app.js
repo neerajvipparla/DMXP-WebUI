@@ -291,7 +291,8 @@ function chart(i){
   const W = el.clientWidth, H = 96, top = 18, peak = readings.reduce((m, r) => Math.max(m, r[1]), 1);
   /* More than the ring holds happens after a growth: then the scale follows the peak. */
   const near = peak > c.capacity*.25 && peak <= c.capacity, max = near ? c.capacity : Math.max(8, 2**Math.ceil(Math.log2(peak*(peak > c.capacity ? 1 : 1.25))));
-  const fut = i.ttf !== null && i.ttf < 3600 && !offline(), X = fut ? W*.7 : W, bw = X/HISTORY, y = v => top + H - Math.min(1, v/max)*H;
+  /* The line leads to the top, so only when the top means full. */
+  const fut = near && i.ttf !== null && i.ttf < 3600 && !offline(), X = fut ? W*.7 : W, bw = X/HISTORY, y = v => top + H - Math.min(1, v/max)*H;
   const colour = w => offline() ? "--line" : near && w >= c.capacity ? "--stop" : cls(i) === "w" ? "--warn" : "--ink";
   const bars = readings.map(([t, w, sent, got]) => {
     const x = (HISTORY - 1 - (latest - t)/interval)*bw;
@@ -303,7 +304,7 @@ function chart(i){
     h("line", {x1: 0, x2: W, y1: top, y2: top, stroke: "var(--line)"}), h("text", {x: 0, y: 12}, near ? int(c.capacity) + ", full" : int(max)),
     bars,
     fut && h("path", {d: `M${X} ${y(i.waiting).toFixed(1)}L${end.toFixed(1)} ${end < W ? top : y(i.waiting + (c.capacity-i.waiting)*((span*.43)/i.ttf)).toFixed(1)}`, fill: "none", stroke: "var(--ink)", "stroke-width": 1.5, "stroke-dasharray": "3 3"}),
-    fut && h("text", {x: X+8, y: top+44}, "full in " + dur(i.ttf)),
+    fut && h("text", {x: Math.min(W-40, Math.max(X+48, end)), y: top+H+16, "text-anchor": "middle"}, "full in " + dur(i.ttf)),
     h("text", {x: 0, y: top+H+16}, `${minutes()} min ago`),
     h("text", {x: X, y: top+H+16, "text-anchor": "end"}, offline() ? clock(latest) : "now")));
 }

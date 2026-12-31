@@ -90,7 +90,20 @@ fn label(names: &BTreeMap<u32, String>, id: u32) -> String {
 }
 
 fn count(n: u64, one: &str, many: &str) -> String {
-    format!("{n} {}", if n == 1 { one } else { many })
+    format!("{} {}", grouped(n), if n == 1 { one } else { many })
+}
+
+/// 65536 as "65,536", like the page writes numbers.
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let mut text = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
 }
 
 impl Tracker {
@@ -160,7 +173,7 @@ impl Tracker {
                 Some(mut track) => {
                     if raw.capacity > track.last.capacity {
                         track.old_until = raw.tail;
-                        let text = format!("{name} grew to {} slots", raw.capacity);
+                        let text = format!("{name} grew to {} slots", grouped(raw.capacity));
                         self.tell(at_ms, EventKind::Grown, Some(id), text);
                     }
                     let lost = raw.lost.saturating_sub(track.last.lost);
@@ -437,6 +450,12 @@ mod tests {
                 receives: receives.to_vec(),
             },
         }
+    }
+
+    #[test]
+    fn numbers_are_grouped() {
+        let texts = [0, 999, 1000, 65_536, 1_048_576].map(grouped);
+        assert_eq!(texts, ["0", "999", "1,000", "65,536", "1,048,576"]);
     }
 
     #[test]

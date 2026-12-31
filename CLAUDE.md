@@ -7,6 +7,7 @@ step for the page. It must not slow DMXP down: it reads once per interval (15 s)
 git submodule update --init          # DMXP and its store, pinned, in deps/
 cargo build && cargo test
 cargo clippy --all-targets -- -D warnings
+node dev/check.mjs                    # the page in headless Chrome, against dev/mock.mjs; about 75 s
 ```
 
 | Path | Contents |
