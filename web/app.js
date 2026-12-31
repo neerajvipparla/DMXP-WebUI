@@ -180,6 +180,8 @@ function left(list, cur){
 }
 
 /* ================= one channel ================= */
+/* A command line flag must not break at its hyphens. */
+const flag = name => h("span", {style: "white-space:nowrap"}, name);
 function people(list){
   if (!list.length) return h("b", null, "nobody");
   const groups = new Map();
@@ -203,7 +205,7 @@ function grow(i){
     const last = i.net > 0 && i.ttf !== null ? ` At this rate they last ${dur(pick/i.net)}.` : "";
     more = [
       h("p", {class: "why", "data-key": "adds"}, `Adds a ring of ${int(pick)} slots and takes ${bytes(pick*SLOT)} of the ${bytes(free)} free. Unread messages stay in the present ring and are received first.${last}${i.noRecv ? " It still needs a receiver." : ""}`),
-      !S.state.changes && h("p", {class: "why q", "data-key": "readonly"}, "This WebUI is read-only until its operator allows changes. Start it with --allow-changes."),
+      !S.state.changes && h("p", {class: "why q", "data-key": "readonly"}, "This WebUI is read-only until its operator allows changes. Start it with ", flag("--allow-changes"), "."),
       h("p", {class: "why", "data-key": "buttons"}, h("button", {class: "btn", "data-a": "grow", disabled: !S.state.changes || S.growing}, "Grow to " + int(pick)), " ",
         h("button", {class: "btn alt", "data-a": "unpick"}, "Cancel"))];
   }
@@ -215,7 +217,7 @@ function nextMessage(i){
   const button = h("p", {style: "margin-top:8px"}, h("button", {class: "btn alt", "data-a": "peek", disabled: p?.busy}, "Show contents"), " ",
     h("span", {class: "q"}, "Reading it here doesn’t take it from the queue."));
   let body = button;
-  if (!S.state.contents) body = h("p", {class: "q", style: "margin-top:8px"}, "Showing contents is off. The operator can allow it with --allow-contents.");
+  if (!S.state.contents) body = h("p", {class: "q", style: "margin-top:8px"}, "Showing contents is off. The operator can allow it with ", flag("--allow-contents"), ".");
   else if (p?.error) body = [h("p", {class: "why"}, p.error), button];
   else if (p?.message === null) body = [h("p", {class: "why"}, "Nothing is ready."), button];
   else if (p?.message) {
