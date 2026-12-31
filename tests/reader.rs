@@ -345,6 +345,7 @@ fn growing_is_refused_or_done() {
         texts(&state)
     );
     // The eight messages from before are still unread.
+    assert_eq!(state.channels[0].in_old_ring, 8);
     match reader.grow(0, 32) {
         Err(Refusal::Conflict(why)) => assert!(why.contains("Try again"), "{why}"),
         other => panic!("{other:?}"),

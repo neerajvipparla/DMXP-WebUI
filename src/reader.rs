@@ -254,6 +254,7 @@ fn read(shared: &Shared, own: &mut Own, region: &Arc<Region>) -> io::Result<()> 
             RawChannel {
                 id: info.id,
                 capacity: info.capacity as u64,
+                in_old_ring: info.in_old_ring,
                 head: info.head,
                 tail: info.tail,
                 lost: counters.lost_messages,

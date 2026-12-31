@@ -17,6 +17,7 @@ const EVENTS: usize = 50;
 pub(super) struct RawChannel {
     pub id: u32,
     pub capacity: u64,
+    pub in_old_ring: u64,
     pub head: u64,
     pub tail: u64,
     pub lost: u64,
@@ -55,8 +56,6 @@ struct Track {
     last: RawChannel,
     /// We have said that it is full, and it has had no room since.
     full: bool,
-    /// Messages before this position may still be in the ring from before a growth.
-    old_until: u64,
 }
 
 impl Track {
@@ -170,9 +169,8 @@ impl Tracker {
             }
 
             let mut track = match track {
-                Some(mut track) => {
+                Some(track) => {
                     if raw.capacity > track.last.capacity {
-                        track.old_until = raw.tail;
                         let text = format!("{name} grew to {} slots", grouped(raw.capacity));
                         self.tell(at_ms, EventKind::Grown, Some(id), text);
                     }
@@ -197,11 +195,7 @@ impl Tracker {
             };
 
             let waiting = raw.tail.saturating_sub(raw.head);
-            // After a growth, more than `capacity` can wait while the new ring has room.
-            let full = !broken
-                && waiting >= raw.capacity
-                && (raw.head >= track.old_until
-                    || raw.tail.saturating_sub(track.old_until) >= raw.capacity);
+            let full = !broken && waiting.saturating_sub(raw.in_old_ring) >= raw.capacity;
             if full && !track.full && !first {
                 let text = format!("{name} is full. Sends are refused.");
                 self.tell(at_ms, EventKind::Full, Some(id), text);
@@ -247,6 +241,7 @@ impl Tracker {
                 id,
                 name: names.get(&id).cloned(),
                 capacity: raw.capacity,
+                in_old_ring: raw.in_old_ring,
                 head: raw.head,
                 tail: raw.tail,
                 sent_rate,
@@ -542,13 +537,17 @@ mod tests {
         feed.take(&[channel(1, 0, 8)], &[]);
         let grown = |head, tail| RawChannel {
             capacity: 16,
+            in_old_ring: 8 - head,
             ..channel(1, head, tail)
         };
         feed.take(&[grown(0, 8)], &[]);
         // 16 wait, but 8 of them are in the old ring.
         feed.take(&[grown(0, 16)], &[]);
+        // More wait than it has slots, and it still has one free.
+        let got = feed.take(&[grown(3, 23)], &[]);
+        assert_eq!((got[0].tail - got[0].head, got[0].in_old_ring), (20, 5));
         assert_eq!(feed.texts(), ["jobs grew to 16 slots"]);
-        feed.take(&[grown(0, 24)], &[]);
+        feed.take(&[grown(3, 24)], &[]);
         assert_eq!(feed.texts().len(), 2);
     }
 

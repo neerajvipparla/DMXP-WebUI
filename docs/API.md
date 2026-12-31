@@ -25,7 +25,7 @@ A `POST` also needs `Content-Type: application/json` and the header `X-DMXP-WebU
   "read_at_ms": 1798650117000, "interval_s": 15, "changes": false, "contents": false,
   "size": 134217728, "used": 10276044,
   "channels": [
-    {"id": 20, "name": "metrics", "capacity": 1024, "head": 4354, "tail": 5205,
+    {"id": 20, "name": "metrics", "capacity": 1024, "in_old_ring": 0, "head": 4354, "tail": 5205,
      "sent_rate": 0.8, "received_rate": 0.0, "net_rate": 0.86, "grew_by": 103, "quiet": false,
      "lost": 0, "repaired": 0, "corrupt": 0}
   ],
@@ -41,5 +41,7 @@ A `POST` also needs `Content-Type: application/json` and the header `X-DMXP-WebU
 - `status`: `ok`, `waiting` (no such region yet) or `unreachable` (the rest is from the last reading that
   worked). `name` is null without an entry in the names file, or if the system doesn't tell.
 - `sent_rate` and `received_rate` are null until there are two readings.
+- `tail - head` messages wait. After a growth, `in_old_ring` of them are still in the ring from before,
+  and are received first. The others take up slots of the `capacity`.
 - `state` of a program: `alive`, `dead` or `unknown`.
 - `kind` of an event: `joined`, `left`, `crashed`, `full`, `lost`, `repaired`, `grown`, `created`, `removed`.

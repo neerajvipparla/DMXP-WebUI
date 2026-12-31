@@ -48,6 +48,7 @@ impl Source for Fake {
                 id: 20,
                 name: Some("metrics".into()),
                 capacity: 1024,
+                in_old_ring: 0,
                 head: 4354,
                 tail: 5205,
                 sent_rate: Some(0.8),

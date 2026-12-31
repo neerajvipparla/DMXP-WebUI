@@ -54,6 +54,9 @@ pub struct Channel {
     pub name: Option<String>,
     /// Slots of the current ring. After a growth `tail - head` can be more for a while.
     pub capacity: u64,
+    /// Of the waiting messages, those still in the ring from before the last growth. The others
+    /// are in the current ring.
+    pub in_old_ring: u64,
     /// Messages received and sent since the channel was created.
     pub head: u64,
     pub tail: u64,

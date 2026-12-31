@@ -95,24 +95,24 @@ const $ = s => document.querySelector(s);
 /* ================= derived ================= */
 function derive(c, programs){
   const waiting = Math.max(0, c.tail - c.head);
-  /* After a growth some of them may be in the old ring, which holds at most half as many slots as
-     this one. So this ring surely holds the rest, and nothing more is known. */
-  const over = waiting > c.capacity;
-  const held = over ? Math.min(c.capacity, waiting - Math.floor(c.capacity/2)) : waiting;
+  /* After a growth some of them are in the old ring, and only the others take up slots of this one. */
+  const old = Math.min(waiting, c.in_old_ring), held = waiting - old;
   const senders = programs.filter(p => p.sends.includes(c.id));
   const receivers = programs.filter(p => p.receives.includes(c.id));
   const noRecv = !receivers.some(p => p.state !== "dead");
-  const room = c.capacity - waiting, net = c.net_rate;
+  const room = c.capacity - held, net = c.net_rate;
   const growing = c.grew_by > Math.max(8, c.capacity*.04);
   let ttf = null;
+  /* Until the old ring is empty, receiving makes no room in this one. */
+  if (room > 0 && old > 0 && c.sent_rate > .01 && room/c.sent_rate*c.received_rate <= old) ttf = room/c.sent_rate;
   /* No forecast from an earlier rate while nothing is sent. */
-  if (room > 0 && net > 0 && c.sent_rate !== 0 && (growing || (noRecv && net > .01))) ttf = room/net;
+  else if (waiting < c.capacity && net > 0 && c.sent_rate !== 0 && (growing || (noRecv && net > .01))) ttf = (c.capacity - waiting)/net;
   let state = "flowing";
-  if (!over && room <= 0) state = "full";
-  else if (over ? !noRecv && net > 0 && growing : (ttf !== null && ttf < 3600) || waiting >= c.capacity*.75) state = "filling";
+  if (room <= 0) state = "full";
+  else if ((ttf !== null && ttf < 3600) || held >= c.capacity*.75) state = "filling";
   else if (noRecv && waiting > 0) state = "stuck";
   else if (c.quiet) state = "idle";
-  return {c, waiting, over, held, ttf, net, senders, receivers, noRecv, state,
+  return {c, waiting, old, held, ttf, net, senders, receivers, noRecv, state,
     rank: {full:0, filling:1, stuck:2, flowing:3, idle:4}[state]};
 }
 const byTrouble = (a,b) => a.rank - b.rank || (a.ttf ?? 1e12) - (b.ttf ?? 1e12) || b.c.lost - a.c.lost || a.c.id - b.c.id;
@@ -123,7 +123,7 @@ function trouble(i){
   const nobody = dead ? progName(dead) + " crashed" : "Nobody receives";
   if (i.state === "full") return i.noRecv ? `Full. ${nobody}, so sends are refused` : "Full. Sends are refused";
   if (i.state === "filling") return (i.noRecv ? nobody + ". " : "Receivers are too slow. ")
-    + (i.over ? int(i.waiting) + " wait" : i.ttf !== null ? "Full in " + dur(i.ttf) : Math.floor(i.waiting/i.c.capacity*100) + "% full");
+    + (i.ttf !== null ? "Full in " + dur(i.ttf) : Math.floor(i.held/i.c.capacity*100) + "% full");
   if (i.state === "stuck") return nobody;
   return "";
 }
@@ -234,7 +234,7 @@ function detail(id){
   if (!i) return h("div", {class: "none", "data-key": "gone"}, h("h1", null, "No channel " + (id < 0 ? "" : id)), h("p", null, "It was removed, or never existed."));
   const c = i.c, t = trouble(i), pick = !offline() && S.pick;
   const squares = n => n > 4096 ? "one square is " + int(n/4096) + " slots" : "";
-  const taken = `${i.over ? "At least " : ""}${int(i.held)} of ${int(c.capacity)} slots taken`;
+  const taken = `${int(i.held)} of ${int(c.capacity)} slots taken`;
   const dt = (name, value, title) => h("div", null, h("dt", null, name), h("dd", {title}, value));
   const end = (label, list, r) => h("div", null, h("span", {class: "q"}, label), " ", people(list), h("br"), offline() ? "" : rate(r) + " a second");
   return h("div", {class: "d", "data-key": "d" + id},
@@ -246,7 +246,7 @@ function detail(id){
       h("canvas", {id: "r1", role: "img", "aria-label": taken}),
       h("p", {class: "cap"}, h("b", null, taken), h("span", {class: "q"},
         c.capacity > 4096 ? `One square is ${int(c.capacity/4096)} slots. ` : "", "Next write goes to slot " + int(c.tail % c.capacity))),
-      i.over && h("p", {class: "why"}, `${int(i.waiting)} messages wait, some of them still in the old ring.`)),
+      i.old > 0 && h("p", {class: "why"}, `${int(i.old)} more ${i.old === 1 ? "message waits" : "messages wait"} in the old ring, and will be received first.`)),
     grow(i),
     pick ? h("div", {class: "ring", style: "margin-top:14px", "data-key": "preview"},
       h("canvas", {id: "r2", role: "img", "aria-label": `New ring of ${int(pick)} empty slots`}),
@@ -290,8 +290,8 @@ function chart(i){
   const readings = S.history.id === c.id ? S.history.readings : [];
   const interval = S.state.interval_s*1000, latest = S.state.read_at_ms;
   const W = el.clientWidth, H = 96, top = 18, peak = readings.reduce((m, r) => Math.max(m, r[1]), 1);
-  /* More than the ring holds happens after a growth: then the scale follows the peak. */
-  const near = peak > c.capacity*.25 && peak <= c.capacity, max = near ? c.capacity : Math.max(8, 2**Math.ceil(Math.log2(peak*(peak > c.capacity ? 1 : 1.25))));
+  /* While some wait in the old ring, the number of waiting messages doesn't say how full this one is. */
+  const near = !i.old && peak > c.capacity*.25 && peak <= c.capacity, max = near ? c.capacity : Math.max(8, 2**Math.ceil(Math.log2(peak*(peak > c.capacity ? 1 : 1.25))));
   /* The line leads to the top, so only when the top means full. */
   const fut = near && i.ttf !== null && i.ttf < 3600 && !offline(), X = fut ? W*.7 : W, bw = X/HISTORY, y = v => top + H - Math.min(1, v/max)*H;
   const colour = w => offline() ? "--line" : near && w >= c.capacity ? "--stop" : cls(i) === "w" ? "--warn" : "--ink";

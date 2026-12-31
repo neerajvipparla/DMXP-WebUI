@@ -76,9 +76,9 @@ function small() {
   if (scenario === "grown") {
     /* metrics grew from 1,024 to 2,048 slots and nobody receives: more waits than the ring holds.
        replies grew and its receiver is catching up. */
-    for (const [id, waiting] of [[20, 2300], [3, 1300]]) {
+    for (const [id, waiting, inOld, capacity] of [[20, 2300, 1024, 2048], [3, 1300, 400, 1024]]) {
       const c = model.channels.find(c => c.id === id);
-      c.old = 1024; c.capacity = id === 20 ? 2048 : 1024; c.tail = c.head + waiting;
+      c.old = capacity/2; c.capacity = capacity; c.tail = c.head + waiting; c.start = c.head + inOld;
       c.history.at(-1)[1] = waiting;
     }
     model.programs.push({pid: 4200, name: null, state: "unknown", started_ms: now - 90000, sends: [20], receives: []});
@@ -132,7 +132,7 @@ function derived(c) {
   const h = c.history, first = scenario === "new";
   const mean = (k, n) => h.slice(-n).reduce((a, r) => a + r[k], 0) / Math.min(n, h.length);
   const waiting = c.tail - c.head;
-  return {id: c.id, name: c.name, capacity: c.capacity, head: c.head, tail: c.tail,
+  return {id: c.id, name: c.name, capacity: c.capacity, in_old_ring: Math.max(0, (c.start ?? 0) - c.head), head: c.head, tail: c.tail,
     sent_rate: first ? null : h.at(-1)[2], received_rate: first ? null : h.at(-1)[3],
     net_rate: first ? 0 : mean(2, 8) - mean(3, 8),
     grew_by: first ? 0 : Math.round(waiting - h[Math.max(0, h.length-9)][1]),
@@ -209,7 +209,7 @@ const server = createServer(async (req, res) => {
     if (growth === "error") return send(500, "boom", "text/plain");
     const capacity = JSON.parse(body).capacity;
     model.events.push({at_ms: Date.now(), kind: "grown", text: `${c.name ?? "channel " + c.id} grew from ${c.capacity} to ${capacity} slots`, channel: c.id});
-    c.old += c.capacity; c.capacity = capacity; readAt = Date.now();
+    c.old += c.capacity; c.capacity = capacity; c.start = c.tail; readAt = Date.now();
     return setTimeout(() => send(200, {capacity}), 300);
   }
   error(405, "Not allowed");

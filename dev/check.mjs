@@ -243,10 +243,20 @@ try {
     const posts = async () => (await server.control()).requests.filter(r => r.method === "POST").length;
     const n = await posts();
     await page.js("(() => { const b = document.querySelector('[data-a=grow]'); b.click(); document.querySelector('[data-a=grow]')?.click(); b.click(); })()");
-    check(await page.until(`${text(".why")}.startsWith('Grown to 2,048 slots.')`), "grown: says what happened");
+    check(await page.until(`${text(".right")}.includes('Grown to 2,048 slots.')`), "grown: says what happened");
     check(await posts() === n + 1, "sent once");
     check(await page.until(`${text(".cap")}.includes('of 2,048 slots')`) && await page.js(`${text("#live")}.startsWith('Grown to 2,048')`), "the state is read again, and announced");
+    check(await page.js(`${text(".cap")}.startsWith('0 of 2,048 slots taken') && /\\d+ more messages wait in the old ring/.test(${text(".right")})`), "the new ring is empty, the messages are in the old one");
+    await page.shot("grow-done-1440-light");
     await clean(page, "growing", /status of (409|500)/);
+    await page.close(); await server.stop();
+  }
+  {
+    const server = await mock("grown");
+    const page = await open(server.url + "#/channel/20");
+    await page.until(loaded);
+    check(await page.js(`${text(".cap")}.startsWith('1,276 of 2,048 slots taken') && ${text(".right")}.includes('1,024 more messages wait in the old ring')`), "after a growth: what is in which ring");
+    await clean(page, "two rings");
     await page.close(); await server.stop();
   }
   {
