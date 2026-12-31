@@ -200,7 +200,7 @@ const server = createServer(async (req, res) => {
     if (!flag("contents")) return error(403, "Showing contents is not allowed");
     if (c.tail === c.head) return send(200, {message: null});
     const text = scenario === "hostile" ? '<script>window.pwned=1</script>' : '{"host":"web-3","cpu":0.41,"at":1798650117}';
-    return send(200, {message: {size: text.length, message_type: 0, sender_pid: model.programs.find(p => p.sends.includes(c.id))?.pid ?? 1, text, is_hex: false, is_cut: false}});
+    return send(200, {message: {size: text.length, message_type: 0, sender_pid: model.programs.find(p => p.sends.includes(c.id))?.pid ?? 1, text, is_hex: false, is_escaped: false, is_cut: false}});
   }
   if (m[2] === "grow" && req.method === "POST") {
     if (!flag("changes")) return error(403, "Changes are not allowed");

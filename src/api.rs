@@ -149,9 +149,11 @@ pub struct Peeked {
     pub size: u64,
     pub message_type: u32,
     pub sender_pid: u32,
-    /// Its beginning, at most 4 KB: as text if it is valid UTF-8, else in hex.
+    /// Its beginning, at most 4 KB: as text if most of it is text, else in hex.
     pub text: String,
     pub is_hex: bool,
+    /// Bytes of `text` that aren't text are written as `\x00`.
+    pub is_escaped: bool,
     pub is_cut: bool,
 }
 

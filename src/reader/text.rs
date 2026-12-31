@@ -8,38 +8,85 @@ use crate::api::Peeked;
 const MOST: usize = 4096;
 
 pub(super) fn peeked(message_type: u32, sender_pid: u32, data: &[u8]) -> Peeked {
-    let (text, is_hex, shown) = preview(data);
+    let preview = readable(data).unwrap_or_else(|| hex(data));
     Peeked {
         size: data.len() as u64,
         message_type,
         sender_pid,
-        text,
-        is_hex,
-        is_cut: shown < data.len(),
+        text: preview.text,
+        is_hex: preview.is_hex,
+        is_escaped: preview.is_escaped,
+        is_cut: preview.shown < data.len(),
     }
 }
 
-/// The text, whether it is hex, and how many bytes of the message it shows.
-fn preview(data: &[u8]) -> (String, bool, usize) {
-    let start = &data[..data.len().min(MOST)];
-    let valid = match std::str::from_utf8(start) {
-        Ok(text) => Some(text),
-        // Our cut split a character: end before it. That isn't a reason to show hex.
-        Err(err) if err.error_len().is_none() && start.len() < data.len() => {
-            std::str::from_utf8(&start[..err.valid_up_to()]).ok()
+struct Preview {
+    text: String,
+    is_hex: bool,
+    is_escaped: bool,
+    /// Bytes of the message that `text` covers.
+    shown: usize,
+}
+
+/// The message as text, with every byte that isn't text as `\x00`: many messages are text behind
+/// a binary number. `None` if more than a third of it isn't text.
+fn readable(data: &[u8]) -> Option<Preview> {
+    let mut text = String::new();
+    let mut shown = 0;
+    let mut escaped = 0;
+    // Every byte makes at least one byte of text, so the limit is reached before this cut,
+    // which may split a character.
+    'whole: for chunk in data[..data.len().min(MOST + 4)].utf8_chunks() {
+        for c in chunk.valid().chars() {
+            let mut bytes = [0; 4];
+            let bytes = c.encode_utf8(&mut bytes).as_bytes();
+            let is_text = !c.is_control() || matches!(c, '\n' | '\r' | '\t');
+            if text.len() + bytes.len() * if is_text { 1 } else { 4 } > MOST {
+                break 'whole;
+            }
+            if is_text {
+                text.push(c);
+            } else {
+                escape(bytes, &mut text);
+                escaped += bytes.len();
+            }
+            shown += bytes.len();
         }
-        Err(_) => None,
-    };
-    if let Some(text) = valid {
-        return (text.to_owned(), false, text.len());
+        let bytes = chunk.invalid();
+        if text.len() + bytes.len() * 4 > MOST {
+            break;
+        }
+        escape(bytes, &mut text);
+        escaped += bytes.len();
+        shown += bytes.len();
     }
+    (escaped * 3 <= shown).then_some(Preview {
+        text,
+        is_hex: false,
+        is_escaped: escaped > 0,
+        shown,
+    })
+}
+
+fn escape(bytes: &[u8], text: &mut String) {
+    for byte in bytes {
+        let _ = write!(text, "\\x{byte:02x}");
+    }
+}
+
+fn hex(data: &[u8]) -> Preview {
     // Two digits per byte, within the same limit.
     let start = &data[..data.len().min(MOST / 2)];
-    let mut hex = String::with_capacity(start.len() * 2);
+    let mut text = String::with_capacity(start.len() * 2);
     for byte in start {
-        let _ = write!(hex, "{byte:02x}");
+        let _ = write!(text, "{byte:02x}");
     }
-    (hex, true, start.len())
+    Preview {
+        text,
+        is_hex: true,
+        is_escaped: false,
+        shown: start.len(),
+    }
 }
 
 #[cfg(test)]
@@ -72,5 +119,30 @@ mod tests {
         let long = peeked(0, 0, &vec![0xff; MOST * 2]);
         assert_eq!(long.text.len(), MOST);
         assert!(long.is_cut);
+    }
+
+    #[test]
+    fn text_behind_a_binary_number_is_readable() {
+        let mut data = 0xb1e0_3715_acff_1186_u64.to_be_bytes().to_vec();
+        data.extend_from_slice("{\"crc\":4585314,\"words\":[\"grüße\"]}\n".as_bytes());
+        let message = peeked(1, 2, &data);
+        let expected =
+            "\\xb1\\xe07\\x15\\xac\\xff\\x11\\x86{\"crc\":4585314,\"words\":[\"grüße\"]}\n";
+        assert_eq!(message.text, expected);
+        assert!(message.is_escaped && !message.is_hex && !message.is_cut);
+        // Zeros are valid UTF-8, but nobody can read them.
+        assert!(peeked(0, 0, &[0; 8]).is_hex);
+    }
+
+    #[test]
+    fn escapes_stay_within_the_limit() {
+        let data = b"abc\0".repeat(MOST);
+        let message = peeked(0, 0, &data);
+        // Seven letters for every four bytes, and one letter more fits.
+        assert_eq!(message.text, "abc\\x00".repeat(585) + "a");
+        assert_eq!(message.text.len(), MOST);
+        assert!(message.is_escaped && message.is_cut);
+        let empty = peeked(0, 0, &[]);
+        assert!(empty.text.is_empty() && !empty.is_hex && !empty.is_cut);
     }
 }

@@ -291,8 +291,9 @@ impl Tracker {
             .filter(|(owner, _)| !current.contains_key(owner))
             .collect();
 
-        // What to add when the last receiver of a channel has gone.
-        let deserted = |program: &Program| {
+        // What to add when the last receiver of a channel has gone. Said once per channel.
+        let mut told = BTreeSet::new();
+        let mut deserted = |program: &Program| {
             let channels: Vec<String> = program
                 .receives
                 .iter()
@@ -302,6 +303,7 @@ impl Tracker {
                         .values()
                         .any(|other| other.state != Life::Dead && other.receives.contains(id))
                 })
+                .filter(|&&id| told.insert(id))
                 .map(|&id| label(names, id))
                 .collect();
             if channels.is_empty() {
@@ -347,12 +349,11 @@ impl Tracker {
                 let was = before.get(&owner);
                 if program.state == Life::Dead {
                     if was.is_none_or(|was| was.state != Life::Dead) {
-                        let text = say(program, "crashed") + &deserted(program);
-                        news.push((EventKind::Crashed, text));
+                        news.push((EventKind::Crashed, say(program, "crashed"), Some(program)));
                         self.crashed.insert(owner);
                     }
                 } else if was.is_none() {
-                    news.push((EventKind::Joined, say(program, "joined")));
+                    news.push((EventKind::Joined, say(program, "joined"), None));
                 }
             }
             for &(&owner, program) in &gone {
@@ -367,11 +368,17 @@ impl Tracker {
                     // It may have exited properly or been killed.
                     (EventKind::Left, "stopped")
                 };
-                news.push((kind, say(program, what) + &deserted(program)));
+                news.push((kind, say(program, what), Some(program)));
+            }
+        }
+        // The newest event is shown first, so that is the one to say it.
+        for (_, text, gone) in news.iter_mut().rev() {
+            if let Some(program) = gone {
+                text.push_str(&deserted(program));
             }
         }
         self.crashed.retain(|owner| current.contains_key(owner));
-        for (kind, text) in news {
+        for (kind, text, _) in news {
             self.tell(at_ms, kind, None, text);
         }
     }
@@ -588,6 +595,25 @@ mod tests {
         feed.take(&jobs, &[program(1, Life::Dead, &[])]);
         feed.take(&jobs, &[]);
         assert_eq!(feed.texts()[5..], ["p1 crashed (pid 1)"]);
+    }
+
+    #[test]
+    fn receivers_that_go_together_leave_a_channel_once() {
+        let mut feed = Feed::new();
+        let jobs = [channel(1, 0, 0)];
+        let workers = [1, 2, 3].map(|n| program(n, Life::Alive, &[1]));
+        feed.take(&jobs, &workers);
+        feed.take(&jobs, &[]);
+        let texts = feed.texts();
+        assert_eq!(texts.len(), 3);
+        // The last one is the newest, which the page shows first.
+        for (i, text) in texts.iter().enumerate() {
+            assert_eq!(
+                text.contains("Nothing receives from jobs"),
+                i == 2,
+                "{text}"
+            );
+        }
     }
 
     #[test]

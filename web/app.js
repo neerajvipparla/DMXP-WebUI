@@ -105,7 +105,8 @@ function derive(c, programs){
   const room = c.capacity - waiting, net = c.net_rate;
   const growing = c.grew_by > Math.max(8, c.capacity*.04);
   let ttf = null;
-  if (room > 0 && net > 0 && (growing || (noRecv && net > .01))) ttf = room/net;
+  /* No forecast from an earlier rate while nothing is sent. */
+  if (room > 0 && net > 0 && c.sent_rate !== 0 && (growing || (noRecv && net > .01))) ttf = room/net;
   let state = "flowing";
   if (!over && room <= 0) state = "full";
   else if (over ? !noRecv && net > 0 && growing : (ttf !== null && ttf < 3600) || waiting >= c.capacity*.75) state = "filling";
@@ -223,7 +224,7 @@ function nextMessage(i){
   else if (p?.message) {
     const m = p.message, from = S.state.programs.find(x => x.pid === m.sender_pid);
     const sender = from ? `${progName(from)} (pid ${m.sender_pid})` : "process " + m.sender_pid;
-    body = [h("p", {class: "why q"}, `${bytes(m.size)}, type ${m.message_type}, from ${sender}${m.is_hex ? ", shown in hex" : ""}${m.is_cut ? ", only the beginning" : ""}`), h("pre", null, m.text)];
+    body = [h("p", {class: "why q"}, `${bytes(m.size)}, type ${m.message_type}, from ${sender}${m.is_hex ? ", shown in hex" : m.is_escaped ? ", other bytes as \\x codes" : ""}${m.is_cut ? ", only the beginning" : ""}`), h("pre", null, m.text)];
   }
   return h("div", {class: "sec", "data-key": "next"}, h("h2", null, "Next message"), body);
 }
@@ -371,7 +372,7 @@ function memory(){
     h("div", {class: "sec"}, h("h2", null, `Messages over 921 bytes: ${s.live}${s.max != null ? " of " + s.max : ""} chunks used`),
       h("div", {class: "store", role: "img", "aria-label": `${s.sealed} full chunks, ${s.live-s.sealed} being filled${s.max != null ? `, ${s.max-s.live} free` : ""}`},
         Array.from({length: chunks}, (_, k) => h("i", {class: k < s.sealed ? "s" : k < s.live ? "o" : false}))),
-      h("p", {class: "q"}, `${bytes(s.chunk)} each. ${bytes(s.used)} held, ${plural(s.unread, "message")} unread.`,
+      h("p", {class: "q"}, `${bytes(s.chunk)} each. ${plural(s.unread, "message")} unread. ${bytes(s.used)} written: a chunk is freed a little after it is full and all of it has been read.`,
         s.max > 0 && s.live >= s.max-1 && [" ", h("span", {class: "hl"}, "Nearly full. Large sends fail when no chunk is free.")])),
     list.length > 0 && h("table", {class: "sec"},
       h("thead", null, h("tr", null, h("th", null, S.state.channels.length > 20 ? "Largest channels" : "Channel"), h("th", {class: "n"}, "Slots"), h("th", {class: "n"}, "Ring"))),

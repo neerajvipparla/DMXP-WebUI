@@ -100,6 +100,7 @@ impl Source for Fake {
                 sender_pid: 4,
                 text: "hi".into(),
                 is_hex: false,
+                is_escaped: false,
                 is_cut: false,
             }),
         })
@@ -294,7 +295,7 @@ fn channel_routes() {
     assert_eq!(
         next.json(),
         json!({"message": {"size": 2, "message_type": 3, "sender_pid": 4, "text": "hi",
-                           "is_hex": false, "is_cut": false}})
+                           "is_hex": false, "is_escaped": false, "is_cut": false}})
     );
     let grown = post(
         address,

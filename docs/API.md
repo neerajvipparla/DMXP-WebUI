@@ -8,7 +8,7 @@ Everything is JSON. Times are milliseconds since 1970, sizes are bytes, rates ar
 | `GET /` | the page; `/app.css` and `/app.js` belong to it |
 | `GET /api/state` | `State`: everything except the history |
 | `GET /api/channels/{id}/history` | `{"readings": [[time, waiting, sent_rate, received_rate], …]}`, oldest first, at most 60 |
-| `GET /api/channels/{id}/next` | `{"message": null}` or `{"message": {size, message_type, sender_pid, text, is_hex, is_cut}}` |
+| `GET /api/channels/{id}/next` | `{"message": null}` or `{"message": {size, message_type, sender_pid, text, is_hex, is_escaped, is_cut}}` |
 | `POST /api/channels/{id}/grow` with `{"capacity": 4096}` | `{"capacity": 4096}` |
 
 An error is `{"error": "a sentence for people"}` with status 400, 403, 404, 405, 409, 413, 500 or 503.
