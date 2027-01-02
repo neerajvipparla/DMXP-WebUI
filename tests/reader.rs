@@ -9,9 +9,8 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dmxp_mpmc::Core::alloc::SharedMemoryAllocator;
-use dmxp_mpmc::Core::region::{Region, RegionName};
-use dmxp_mpmc::MPMC::{ChannelBuilder, Consumer, Producer};
+use dmxp::Core::region::RegionName;
+use dmxp::{ChannelBuilder, ChannelKey, Consumer, Producer, Region};
 use dmxp_webui::api::{EventKind, Refusal, Source, State, Status, HISTORY};
 use dmxp_webui::reader::{start, Config};
 
@@ -33,20 +32,18 @@ impl TestRegion {
         RegionName::new(&self.0).unwrap().lock_dir().unwrap()
     }
 
-    fn builder(&self, channel: u32) -> ChannelBuilder {
-        ChannelBuilder::new()
-            .with_region(&self.0)
-            .with_buffer_size(SIZE)
-            .with_channel_id(channel)
+    fn builder(&self, channel: impl Into<ChannelKey>) -> ChannelBuilder {
+        ChannelBuilder::new(channel)
+            .region(&self.0)
+            .region_size(SIZE)
     }
 
-    fn producer(&self, channel: u32, capacity: usize) -> Producer {
-        let builder = self.builder(channel).with_capacity(capacity);
-        builder.build_producer().unwrap()
+    fn producer(&self, channel: impl Into<ChannelKey>, capacity: usize) -> Producer {
+        self.builder(channel).capacity(capacity).producer().unwrap()
     }
 
-    fn consumer(&self, channel: u32) -> Consumer {
-        self.builder(channel).build_consumer().unwrap()
+    fn consumer(&self, channel: impl Into<ChannelKey>) -> Consumer {
+        self.builder(channel).consumer().unwrap()
     }
 
     fn reader(&self, interval: Duration, allowed: bool) -> Arc<dyn Source> {
@@ -377,7 +374,7 @@ fn looking_takes_nothing_and_leaves_nothing_open() {
         assert_eq!(message.sender_pid, std::process::id());
     }
     let consumer = region.consumer(0);
-    assert_eq!(consumer.receive().unwrap().unwrap(), b"first");
+    assert_eq!(consumer.try_receive().unwrap().unwrap(), b"first");
     drop(consumer);
 
     // Too large for a slot, so it comes from the store.
@@ -388,9 +385,7 @@ fn looking_takes_nothing_and_leaves_nothing_open() {
 
     // Anything of ours still open would make this fail.
     drop(producer);
-    SharedMemoryAllocator::from_region(mine)
-        .remove_channel(0)
-        .unwrap();
+    mine.remove_channel(0).unwrap();
     let state = until(&reader, "removal", |s| s.channels.is_empty());
     assert_eq!(texts(&state), ["jobs was removed"]);
 }

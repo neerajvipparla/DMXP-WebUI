@@ -15,8 +15,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use dmxp_mpmc::Core::region::{Liveness, Region, RegionName};
-use dmxp_mpmc::DmxpError;
+use dmxp::Core::region::{Liveness, Region, RegionName};
+use dmxp::DmxpError;
 
 use crate::api::{
     Grown, History, Life, NextMessage, Program, Reading, Refusal, Source, State, Status, Store,
@@ -435,11 +435,7 @@ impl Reader {
             return Err(not_bigger(now));
         }
         let slots = usize::try_from(capacity).map_err(|_| not_bigger(now))?;
-        let mut guard = region.lock_admin().map_err(refusal)?;
-        let grown = region
-            .grow_channel(&mut guard, channel, slots)
-            .map_err(refusal)?;
-        drop(guard);
+        let grown = region.grow_channel(channel, slots).map_err(refusal)?;
         lock(&self.shared.signal).soon = true;
         self.shared.wake.notify_all();
         Ok(Grown {
@@ -459,7 +455,9 @@ fn refusal(err: io::Error) -> Refusal {
             Refusal::Conflict("The region has no room for a ring of that size.".into())
         }
         Some(DmxpError::TableFull(what)) => Refusal::Conflict(format!("Too many {what}.")),
-        Some(DmxpError::ChannelNotFound { channel, .. }) => Reader::missing(*channel),
+        Some(DmxpError::ChannelNotFound { channel, .. }) => {
+            Refusal::NotFound(format!("There is no channel {channel}."))
+        }
         _ if err.kind() == io::ErrorKind::InvalidInput => Refusal::Invalid(err.to_string()),
         _ => Refusal::Unavailable(err.to_string()),
     }

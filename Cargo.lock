@@ -65,7 +65,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dmxp-mpmc"
+name = "dmxp"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -78,7 +78,7 @@ dependencies = [
 name = "dmxp-webui"
 version = "0.1.0"
 dependencies = [
- "dmxp-mpmc",
+ "dmxp",
  "libc",
  "serde",
  "serde_json",
