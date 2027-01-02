@@ -50,7 +50,7 @@ pub struct State {
 #[derive(Clone, Debug, Serialize)]
 pub struct Channel {
     pub id: u32,
-    /// From the names file. DMXP itself only knows numbers.
+    /// The name that it has in the region, or else the one in the names file. Any text.
     pub name: Option<String>,
     /// Slots of the current ring. After a growth `tail - head` can be more for a while.
     pub capacity: u64,

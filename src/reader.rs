@@ -233,6 +233,8 @@ fn attach(shared: &Shared, own: &mut Own) -> io::Result<Arc<Region>> {
     if let Some(region) = &own.region {
         return Ok(Arc::clone(region));
     }
+    // `dmxp::status` would look without a process entry, but doesn't tell the repaired slots, the
+    // full chunks, the unread large messages or the region's ID, and growing needs a region anyway.
     // Without a size this never creates anything, not even lock files.
     let region = Region::open_named(&shared.name, None)?;
     own.region = Some(Arc::clone(&region));

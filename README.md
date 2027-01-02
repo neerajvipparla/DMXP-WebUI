@@ -27,16 +27,18 @@ Then open <http://127.0.0.1:7780>. In a clone made without `--recurse-submodules
 | `--region NAME` | the region to show; default: `DMXP_REGION`, or DMXP's default |
 | `--listen ADDRESS` | `127.0.0.1` or `[::1]` with a port; default `127.0.0.1:7780` |
 | `--every SECONDS` | how often to read, 1 to 3600; default 15 |
-| `--names FILE` | names for channels |
+| `--names FILE` | labels for channels that have only a number |
 | `--allow-changes` | let the page grow channels |
 | `--allow-contents` | let the page show message contents |
 | `--help`, `--version` | |
 
 `--option value` and `--option=value` both work.
 
-DMXP knows channels only by number. A names file gives them names, one per line: the number
-(0 to 255), a space, then the name (at most 80 characters). Blank lines and lines that start with `#`
-are ignored. The file is read once, at the start.
+A channel that programs open by name, like `Producer::open("jobs")`, shows that name. One that they
+open by number has no name in DMXP. A names file gives such channels labels, which only this page
+knows, one per line: the number (0 to 255), a space, then the label (at most 80 characters). Blank
+lines and lines that start with `#` are ignored. If the channel has a name of its own, that one is
+shown instead. The file is read once, at the start.
 
 ```
 # queues of the shop
@@ -49,6 +51,10 @@ are ignored. The file is read once, at the start.
 - It is a beta.
 - It shows channels, programs, the store for large messages and recent events. With the options above
   it can also grow a channel and show the next message without taking it.
+- Opening a channel creates it, so a program with a typo in the name doesn't fail. The page points out
+  channels where messages wait and nobody receives, and channels where somebody receives but nobody
+  has ever sent.
+- It only opens the region, and never creates a channel.
 - To DMXP it is one more process that has the region open. Like every such process, it helps to clean
   up after programs that crashed.
 - History is kept in memory only. It starts when the WebUI starts and is gone when it stops.
