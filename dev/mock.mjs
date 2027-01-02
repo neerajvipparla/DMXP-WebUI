@@ -5,7 +5,7 @@ import {createServer} from "node:http";
 import {readFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 
-const SCENARIOS = ["filling", "healthy", "crashed", "empty", "unreachable", "waiting", "many", "new", "grown", "hostile"];
+const SCENARIOS = ["filling", "healthy", "crashed", "empty", "unreachable", "waiting", "many", "new", "grown", "hostile", "typo"];
 const args = process.argv.slice(2);
 const flag = name => args.includes("--" + name);
 const plain = args.filter(a => !a.startsWith("--"));
@@ -14,7 +14,7 @@ const port = Number(plain[1] ?? 8787);
 const interval = Number(args.find(a => a.startsWith("--interval="))?.slice(11) || 15);
 if (!SCENARIOS.includes(scenario)) { console.error("Scenarios: " + SCENARIOS.join(", ")); process.exit(2); }
 
-const SLOT = 1088, MB = 1048576, TABLES = 262144, N = 60;
+const SLOT = 1088, MB = 1048576, TABLES = 279680, N = 60;
 let seed = 11;
 const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 const noise = a => 1 - a + 2 * a * rnd();
@@ -68,7 +68,7 @@ function small() {
   if (crashed) {
     rust.state = "dead";
     event(45, "rustproc stopped without leaving (pid 4103)", "crashed", 1);
-    event(44, "jobs is full. Sends from server are refused.", "full", 1);
+    event(44, "jobs is full. Senders have to wait.", "full", 1);
     event(43, "jobs: 1 message was taken and never delivered", "lost", 1);
     event(43, "features: 1 slot repaired", "repaired", 2);
   }
@@ -89,7 +89,14 @@ function small() {
     model.channels[0].name = evil;
     model.channels[1].name = "a".repeat(300);
     model.channels[4].name = "\u202Egpj.exe\"'&amp;";
+    /* The longest name that a region can hold, and one that runs from right to left. */
+    channel(255, "é".repeat(32), 1024, 50, 10, () => [0, 0]);
+    channel(254, "\u05de\u05d4\u05d9\u05e8", 1024, 50, 10, () => [0, 0]);
+    channel(253, "<img src=x onerror=alert(1)>", 1024, 0, 0, () => [0, 0]);
+    link(server, [255, 254], [253]);
     server.name = evil; rust.name = "b".repeat(300); agent.name = null;
+    /* The reader puts such marks around names. */
+    event(6, "\u2068\u05de\u05d4\u05d9\u05e8\u2069 is full. Senders have to wait.", "full", 254);
     event(5, evil + " joined " + "c".repeat(200), "joined", 1);
   }
 }
@@ -117,7 +124,19 @@ function many() {
   model.region = {name: "production-shared-region-eu-central-1-primary", size: 2048*MB};
   event(300, "billing-reconciliation-retry-queue-for-enterprise-tenants-eu-central has no receiver", "left", 7);
 }
+/* Two programs that don't mean the same channel, one channel whose sender is there but has nothing
+   to send yet, and one that nobody uses. */
+function typo() {
+  const shop = program("shop"), worker = program("worker");
+  channel(255, "jobs", 1024, 3, 3, () => [.1, 0]);
+  channel(254, "jbos", 1024, 0, 0, () => [0, 0]);
+  channel(253, "mail", 1024, 0, 0, () => [0, 0]);
+  channel(252, "old", 1024, 0, 0, () => [0, 0]);
+  channel(1, null, 1024, 0, 0, () => [0, 0]);
+  link(shop, [255, 253], []); link(worker, [], [254, 253, 1]);
+}
 if (scenario === "many") many();
+else if (scenario === "typo") typo();
 else if (scenario !== "empty" && scenario !== "waiting") small();
 
 /* What the reader derives, from the history. */
@@ -170,7 +189,8 @@ setInterval(step, interval*1000);
 const web = fileURLToPath(new URL("../web/", import.meta.url));
 const FILES = {"/": ["index.html", "text/html"], "/app.css": ["app.css", "text/css"], "/app.js": ["app.js", "text/javascript"]};
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'";
-/* What the next POST does: ok, refused or error. Set by POST /_mock, only here for the checks. */
+/* What the next POST does: ok, refused or error. Set by POST /_mock, only here for the checks. That
+   also gives a channel's number to one with another name. */
 let growth = "ok";
 const log = [];
 
@@ -185,7 +205,11 @@ const server = createServer(async (req, res) => {
   const path = new URL(req.url, "http://x").pathname;
   if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host || "")) return error(403, "Unknown Host");
   if (path === "/_mock") {
-    if (req.method === "POST") growth = JSON.parse(body).growth;
+    if (req.method === "POST") {
+      const {growth: next, rename} = JSON.parse(body);
+      if (next) growth = next;
+      if (rename) model.channels.find(c => c.id === rename[0]).name = rename[1];
+    }
     return send(200, {requests: log});
   }
   log.push({method: req.method, path, at: Date.now()});

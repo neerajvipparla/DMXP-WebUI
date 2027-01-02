@@ -9,9 +9,8 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use dmxp_mpmc::Core::alloc::SharedMemoryAllocator;
-use dmxp_mpmc::Core::region::{Region, RegionName};
-use dmxp_mpmc::MPMC::{ChannelBuilder, Consumer, Producer};
+use dmxp::Core::region::RegionName;
+use dmxp::{ChannelBuilder, ChannelKey, Consumer, Producer, Region};
 use dmxp_webui::api::{EventKind, Refusal, Source, State, Status, HISTORY};
 use dmxp_webui::reader::{start, Config};
 
@@ -33,20 +32,18 @@ impl TestRegion {
         RegionName::new(&self.0).unwrap().lock_dir().unwrap()
     }
 
-    fn builder(&self, channel: u32) -> ChannelBuilder {
-        ChannelBuilder::new()
-            .with_region(&self.0)
-            .with_buffer_size(SIZE)
-            .with_channel_id(channel)
+    fn builder(&self, channel: impl Into<ChannelKey>) -> ChannelBuilder {
+        ChannelBuilder::new(channel)
+            .region(&self.0)
+            .region_size(SIZE)
     }
 
-    fn producer(&self, channel: u32, capacity: usize) -> Producer {
-        let builder = self.builder(channel).with_capacity(capacity);
-        builder.build_producer().unwrap()
+    fn producer(&self, channel: impl Into<ChannelKey>, capacity: usize) -> Producer {
+        self.builder(channel).capacity(capacity).producer().unwrap()
     }
 
-    fn consumer(&self, channel: u32) -> Consumer {
-        self.builder(channel).build_consumer().unwrap()
+    fn consumer(&self, channel: impl Into<ChannelKey>) -> Consumer {
+        self.builder(channel).consumer().unwrap()
     }
 
     fn reader(&self, interval: Duration, allowed: bool) -> Arc<dyn Source> {
@@ -55,7 +52,7 @@ impl TestRegion {
             interval,
             allow_changes: allowed,
             allow_contents: allowed,
-            names: BTreeMap::from([(0, "jobs".to_owned())]),
+            names: BTreeMap::from([(0, "jobs".to_owned()), (255, "a label".to_owned())]),
         })
         .unwrap()
     }
@@ -377,7 +374,7 @@ fn looking_takes_nothing_and_leaves_nothing_open() {
         assert_eq!(message.sender_pid, std::process::id());
     }
     let consumer = region.consumer(0);
-    assert_eq!(consumer.receive().unwrap().unwrap(), b"first");
+    assert_eq!(consumer.try_receive().unwrap().unwrap(), b"first");
     drop(consumer);
 
     // Too large for a slot, so it comes from the store.
@@ -388,9 +385,114 @@ fn looking_takes_nothing_and_leaves_nothing_open() {
 
     // Anything of ours still open would make this fail.
     drop(producer);
-    SharedMemoryAllocator::from_region(mine)
-        .remove_channel(0)
-        .unwrap();
+    mine.remove_channel(0).unwrap();
     let state = until(&reader, "removal", |s| s.channels.is_empty());
     assert_eq!(texts(&state), ["jobs was removed"]);
+}
+
+#[test]
+fn a_name_in_the_region_wins_over_the_file() {
+    let region = TestRegion::new("names");
+    // The longest name, one that looks like markup, and right-to-left text.
+    let names = [
+        "é".repeat(32),
+        "<img src=x onerror=alert(1)>".to_owned(),
+        "מהיר".to_owned(),
+    ];
+    let _open: Vec<Producer> = names.iter().map(|n| region.producer(&**n, 8)).collect();
+    // The file calls 0 "jobs" and 255 something else.
+    let _numbers = [region.producer(0, 8), region.producer(7, 8)];
+    let reader = region.reader(SHORT, false);
+    let state = read_once(&reader);
+    let shown: Vec<_> = state
+        .channels
+        .iter()
+        .map(|c| (c.id, c.name.as_deref()))
+        .collect();
+    let expected = [
+        (0, Some("jobs")),
+        (7, None),
+        (253, Some(&*names[2])),
+        (254, Some(&*names[1])),
+        (255, Some(&*names[0])),
+    ];
+    assert_eq!(shown, expected);
+}
+
+#[test]
+fn a_number_that_another_channel_got_is_another_channel() {
+    let region = TestRegion::new("reuse");
+    let mine = Region::open(&region.0, SIZE).unwrap();
+    region.producer("first", 8).send(b"old").unwrap();
+    let reader = region.reader(SHORT, false);
+    until(&reader, "history", |_| {
+        reader.history(255).is_ok_and(|h| h.readings.len() > 5)
+    });
+    mine.remove_channel("first").unwrap();
+    let _open = region.producer("second", 8);
+    let state = until(&reader, "new channel", |s| {
+        s.channels
+            .first()
+            .is_some_and(|c| c.name.as_deref() == Some("second"))
+    });
+    assert_eq!(state.channels[0].id, 255);
+    assert_eq!(texts(&state), ["first was removed", "second was created"]);
+}
+
+#[test]
+fn a_named_channel_is_looked_at_and_grown() {
+    let region = TestRegion::new("named");
+    let producer = region.producer("jobs here", 8);
+    producer.send(b"first").unwrap();
+    // Receiving from it by its number is refused, looking isn't.
+    assert!(region.builder(255).consumer().is_err());
+    let reader = region.reader(Duration::from_secs(600), true);
+    read_once(&reader);
+    for _ in 0..2 {
+        let message = reader.next_message(255).unwrap().message.unwrap();
+        assert_eq!(message.text, "first");
+    }
+    for missing in [0, 254] {
+        assert!(matches!(
+            reader.next_message(missing),
+            Err(Refusal::NotFound(_))
+        ));
+        assert!(matches!(
+            reader.grow(missing, 16),
+            Err(Refusal::NotFound(_))
+        ));
+    }
+    let mine = Region::open(&region.0, SIZE).unwrap();
+    assert_eq!(mine.list_channels().unwrap().len(), 1);
+    assert_eq!(reader.grow(255, 16).unwrap().capacity, 16);
+    until(&reader, "growth", |s| s.channels[0].capacity == 16);
+
+    let consumer = region.consumer("jobs here");
+    assert_eq!(consumer.try_receive().unwrap().unwrap(), b"first");
+    assert!(consumer.try_receive().unwrap().is_none());
+    drop((producer, consumer));
+
+    // The page still shows the old channel. Its number means another one now.
+    mine.remove_channel("jobs here").unwrap();
+    region.producer("private", 8).send(b"secret").unwrap();
+    assert!(matches!(
+        reader.next_message(255),
+        Err(Refusal::NotFound(_))
+    ));
+    assert!(matches!(reader.grow(255, 32), Err(Refusal::NotFound(_))));
+    assert_eq!(mine.list_channels().unwrap()[0].capacity, 8);
+}
+
+/// The page reckons with these to say how much memory a ring takes.
+#[test]
+fn the_page_knows_the_sizes() {
+    use dmxp::MPMC::Buffer::{layout::DATA_OFFSET, Slot};
+    let slot = std::mem::size_of::<Slot>();
+    let line = format!("const SLOT = {slot}, MB = 1048576, TABLES = {DATA_OFFSET},");
+    for file in [
+        include_str!("../web/app.js"),
+        include_str!("../dev/mock.mjs"),
+    ] {
+        assert!(file.contains(&line), "expected {line}");
+    }
 }

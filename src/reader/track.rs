@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Instant;
 
+use super::text::isolated;
 use crate::api::{Channel, Event, EventKind, Life, Program, Reading, HISTORY};
 
 /// Intervals that `net_rate` and `grew_by` look back over.
@@ -13,9 +14,11 @@ const NET: usize = 8;
 const QUIET: usize = 4;
 const EVENTS: usize = 50;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct RawChannel {
     pub id: u32,
+    /// As it is to be shown.
+    pub name: Option<String>,
     pub capacity: u64,
     pub in_old_ring: u64,
     pub head: u64,
@@ -62,7 +65,8 @@ impl Track {
     /// Whether `now` can't be a later look at the same channel.
     fn is_another(&self, now: &RawChannel) -> bool {
         let was = &self.last;
-        now.head < was.head
+        now.name != was.name
+            || now.head < was.head
             || now.tail < was.tail
             || now.capacity < was.capacity
             || now.lost < was.lost
@@ -81,11 +85,14 @@ pub(super) struct Tracker {
     events: VecDeque<Event>,
 }
 
-fn label(names: &BTreeMap<u32, String>, id: u32) -> String {
-    names
-        .get(&id)
-        .cloned()
-        .unwrap_or_else(|| format!("channel {id}"))
+impl RawChannel {
+    /// What events call it.
+    fn label(&self) -> String {
+        match &self.name {
+            Some(name) => isolated(name),
+            None => format!("channel {}", self.id),
+        }
+    }
 }
 
 fn count(n: u64, one: &str, many: &str) -> String {
@@ -133,14 +140,18 @@ impl Tracker {
         self.events.truncate(EVENTS);
     }
 
+    /// A new channel has this number. Events about an older one must not lead to it.
+    fn forget_number(&mut self, id: u32) {
+        for event in &mut self.events {
+            if event.channel == Some(id) {
+                event.channel = None;
+            }
+        }
+    }
+
     /// Take in a reading and return the channels as they are to be shown. `running` says
     /// whether there is a process with a pid.
-    pub(super) fn take(
-        &mut self,
-        now: Snapshot,
-        names: &BTreeMap<u32, String>,
-        running: &dyn Fn(u32) -> bool,
-    ) -> Vec<Channel> {
+    pub(super) fn take(&mut self, now: Snapshot, running: &dyn Fn(u32) -> bool) -> Vec<Channel> {
         if self.region_id.is_some_and(|id| id != now.region_id) {
             *self = Self::default();
         }
@@ -153,17 +164,24 @@ impl Tracker {
         let mut channels = Vec::with_capacity(now.channels.len());
         for raw in &now.channels {
             let id = raw.id;
-            let name = label(names, id);
+            let name = raw.label();
             let broken = raw.head > raw.tail;
             let mut track = before.remove(&id);
             let was_broken = track.as_ref().is_some_and(|t| t.last.head > t.last.tail);
             if broken || was_broken {
                 track = None;
-            } else if track.as_ref().is_some_and(|t| t.is_another(raw)) {
-                track = None;
-                let text = format!("{name} was removed and created again");
+            } else if let Some(old) = track.take_if(|t| t.is_another(raw)) {
+                self.forget_number(id);
+                let text = if old.last.name == raw.name {
+                    format!("{name} was removed and created again")
+                } else {
+                    let text = format!("{} was removed", old.last.label());
+                    self.tell(at_ms, EventKind::Removed, None, text);
+                    format!("{name} was created")
+                };
                 self.tell(at_ms, EventKind::Created, Some(id), text);
             } else if track.is_none() && !first {
+                self.forget_number(id);
                 let text = format!("{name} was created");
                 self.tell(at_ms, EventKind::Created, Some(id), text);
             }
@@ -197,11 +215,11 @@ impl Tracker {
             let waiting = raw.tail.saturating_sub(raw.head);
             let full = !broken && waiting.saturating_sub(raw.in_old_ring) >= raw.capacity;
             if full && !track.full && !first {
-                let text = format!("{name} is full. Sends are refused.");
+                let text = format!("{name} is full. Senders have to wait.");
                 self.tell(at_ms, EventKind::Full, Some(id), text);
             }
             track.full = full;
-            track.last = *raw;
+            track.last = raw.clone();
 
             track.samples.push_back(Sample {
                 at: now.at,
@@ -239,7 +257,7 @@ impl Tracker {
 
             channels.push(Channel {
                 id,
-                name: names.get(&id).cloned(),
+                name: raw.name.clone(),
                 capacity: raw.capacity,
                 in_old_ring: raw.in_old_ring,
                 head: raw.head,
@@ -258,12 +276,12 @@ impl Tracker {
             if now.damaged.contains(&id) {
                 self.channels.insert(id, track);
             } else if !first {
-                let text = format!("{} was removed", label(names, id));
+                let text = format!("{} was removed", track.last.label());
                 self.tell(at_ms, EventKind::Removed, Some(id), text);
             }
         }
 
-        self.take_programs(now.programs, at_ms, first, names, &repaired_on, running);
+        self.take_programs(now.programs, at_ms, first, &repaired_on, running);
         channels
     }
 
@@ -272,7 +290,6 @@ impl Tracker {
         programs: Vec<RawProgram>,
         at_ms: u64,
         first: bool,
-        names: &BTreeMap<u32, String>,
         repaired_on: &BTreeSet<u32>,
         running: &dyn Fn(u32) -> bool,
     ) {
@@ -299,7 +316,7 @@ impl Tracker {
                         .any(|other| other.state != Life::Dead && other.receives.contains(id))
                 })
                 .filter(|&&id| told.insert(id))
-                .map(|&id| label(names, id))
+                .map(|id| self.channels[id].last.label())
                 .collect();
             if channels.is_empty() {
                 String::new()
@@ -308,7 +325,7 @@ impl Tracker {
             }
         };
         let say = |program: &Program, what: &str| match &program.name {
-            Some(name) => format!("{name} {what} (pid {})", program.pid),
+            Some(name) => format!("{} {what} (pid {})", isolated(name), program.pid),
             None => format!("pid {} {what}", program.pid),
         };
         let uses = |program: &Program, id: &u32| {
@@ -390,7 +407,6 @@ mod tests {
         tracker: Tracker,
         start: Instant,
         second: u64,
-        names: BTreeMap<u32, String>,
         running: Vec<u32>,
     }
 
@@ -400,7 +416,6 @@ mod tests {
                 tracker: Tracker::default(),
                 start: Instant::now(),
                 second: 0,
-                names: BTreeMap::from([(1, "jobs".to_owned())]),
                 running: Vec::new(),
             }
         }
@@ -416,8 +431,7 @@ mod tests {
                 programs: programs.to_vec(),
             };
             let running = self.running.clone();
-            self.tracker
-                .take(snapshot, &self.names, &|pid| running.contains(&pid))
+            self.tracker.take(snapshot, &|pid| running.contains(&pid))
         }
 
         fn texts(&self) -> Vec<String> {
@@ -433,6 +447,7 @@ mod tests {
     fn channel(id: u32, head: u64, tail: u64) -> RawChannel {
         RawChannel {
             id,
+            name: (id == 1).then(|| "jobs".to_owned()),
             capacity: 8,
             head,
             tail,
@@ -524,7 +539,7 @@ mod tests {
         for head in [0, 0, 1, 1] {
             feed.take(&[channel(1, head, 8 + head)], &[]);
         }
-        let full = "jobs is full. Sends are refused.";
+        let full = "jobs is full. Senders have to wait.";
         assert_eq!(feed.texts(), [full]);
         feed.take(&[channel(1, 5, 9)], &[]);
         feed.take(&[channel(1, 5, 13)], &[]);
@@ -557,8 +572,8 @@ mod tests {
         let mut full = channel(1, 0, 8);
         full.lost = 2;
         let dead = program(4, Life::Dead, &[1]);
-        feed.take(&[full], std::slice::from_ref(&dead));
-        feed.take(&[full], &[dead]);
+        feed.take(&[full.clone()], std::slice::from_ref(&dead));
+        feed.take(&[full.clone()], &[dead]);
         assert!(feed.texts().is_empty());
         // It was dead when it went.
         feed.take(&[full], &[]);
@@ -644,6 +659,54 @@ mod tests {
                 .count()
                 == 0
         );
+    }
+
+    #[test]
+    fn a_number_can_pass_to_another_channel() {
+        let named = |name: &str, tail| RawChannel {
+            name: Some(name.to_owned()),
+            ..channel(255, 0, tail)
+        };
+        let mut feed = Feed::new();
+        feed.take(&[named("jobs", 0)], &[]);
+        feed.take(&[named("jobs", 8)], &[]);
+        // No number went down.
+        let mail = RawChannel {
+            capacity: 16,
+            ..named("mail", 8)
+        };
+        let got = feed.take(&[mail], &[]);
+        assert_eq!(
+            (got[0].sent_rate, got[0].name.as_deref()),
+            (None, Some("mail"))
+        );
+        assert_eq!(feed.tracker.history()[&255].len(), 1);
+        assert_eq!(
+            feed.texts(),
+            [
+                "jobs is full. Senders have to wait.",
+                "jobs was removed",
+                "mail was created",
+            ]
+        );
+        // Only the newest is about the channel that has the number now.
+        let channels: Vec<_> = feed.tracker.events().iter().map(|e| e.channel).collect();
+        assert_eq!(channels, [Some(255), None, None]);
+    }
+
+    #[test]
+    fn a_name_cannot_turn_the_rest_of_an_event_around() {
+        let mut feed = Feed::new();
+        feed.take(&[], &[]);
+        let name = Some("\u{202e}\u{2069}gpj".to_owned());
+        feed.take(
+            &[RawChannel {
+                name,
+                ..channel(2, 0, 0)
+            }],
+            &[],
+        );
+        assert_eq!(feed.texts(), ["\u{2068}gpj\u{2069} was created"]);
     }
 
     #[test]

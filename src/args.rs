@@ -13,7 +13,8 @@ Usage: dmxp-webui [options]
   --region NAME       the region to show (default: DMXP_REGION, or DMXP's default)
   --listen ADDRESS    127.0.0.1 or [::1] with a port (default: 127.0.0.1:7780)
   --every SECONDS     how often to read the region, 1 to 3600 (default: 15)
-  --names FILE        names for channels, one per line, like `1 jobs`
+  --names FILE        labels for channels that have only a number, one per line,
+                      like `1 jobs`
   --allow-changes     let the page grow channels
   --allow-contents    let the page show message contents
   --help              show this
