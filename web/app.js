@@ -31,6 +31,9 @@ const serverNow = () => Date.now() + S.skew;
 
 const chName = c => c.name || "channel " + c.id;
 const chNameOf = id => chName(S.info.get(id)?.c || {id});
+/* For the title, where no markup keeps a name that runs from right to left off the words next to it:
+   invisible marks around it. The reader does the same in events. */
+const isolated = t => /^[\x00-\x7f]*$/.test(t) ? t : "\u2068" + t.replace(/[\u202a-\u202e\u2066-\u2069]/g, "") + "\u2069";
 const progName = p => p.name || "process " + p.pid;
 const offline = () => S.down || (S.state !== null && S.state.status !== "ok");
 
@@ -111,25 +114,28 @@ function derive(c, programs){
   if (room <= 0) state = "full";
   else if ((ttf !== null && ttf < 3600) || held >= c.capacity*.75) state = "filling";
   else if (noRecv && waiting > 0) state = "stuck";
+  /* Perhaps the senders use another name. Not if one is there: it may have nothing to send yet. */
+  else if (c.tail === 0 && !noRecv && !senders.some(p => p.state !== "dead")) state = "unsent";
   else if (c.quiet) state = "idle";
   return {c, waiting, old, held, ttf, net, senders, receivers, noRecv, state,
-    rank: {full:0, filling:1, stuck:2, flowing:3, idle:4}[state]};
+    rank: {full:0, filling:1, stuck:2, unsent:3, flowing:4, idle:5}[state]};
 }
 const byTrouble = (a,b) => a.rank - b.rank || (a.ttf ?? 1e12) - (b.ttf ?? 1e12) || b.c.lost - a.c.lost || a.c.id - b.c.id;
-const cls = i => offline() ? "stale" : i.state === "full" ? "f" : i.state === "filling" || i.state === "stuck" ? "w" : "";
+const cls = i => offline() ? "stale" : i.state === "full" ? "f" : ["filling", "stuck", "unsent"].includes(i.state) ? "w" : "";
 function trouble(i){
   if (offline()) return "";
   const dead = i.receivers.find(p => p.state === "dead");
   const nobody = dead ? progName(dead) + " crashed" : "Nobody receives";
-  if (i.state === "full") return i.noRecv ? `Full. ${nobody}, so sends are refused` : "Full. Sends are refused";
+  if (i.state === "full") return i.noRecv ? `Full. ${nobody}, so sends fail` : "Full. Senders have to wait";
   if (i.state === "filling") return (i.noRecv ? nobody + ". " : "Receivers are too slow. ")
     + (i.ttf !== null ? "Full in " + dur(i.ttf) : Math.floor(i.held/i.c.capacity*100) + "% full");
   if (i.state === "stuck") return nobody;
+  if (i.state === "unsent") return "Nobody has ever sent";
   return "";
 }
 function rows(){
   const q = S.q.trim().toLowerCase();
-  return [...S.info.values()].filter(i => (!S.bad || i.rank < 3 || i.c.lost) &&
+  return [...S.info.values()].filter(i => (!S.bad || i.rank < 4 || i.c.lost) &&
     (!q || [chName(i.c), i.c.id, ...[...i.senders, ...i.receivers].map(progName)].join(" ").toLowerCase().includes(q))).sort(byTrouble);
 }
 const tab = () => S.route.startsWith("program") ? "programs" : S.route.startsWith("memory") ? "memory" : "channels";
@@ -239,7 +245,7 @@ function detail(id){
   const end = (label, list, r) => h("div", null, h("span", {class: "q"}, label), " ", people(list), h("br"), offline() ? "" : rate(r) + " a second");
   return h("div", {class: "d", "data-key": "d" + id},
     h("a", {class: "back", href: "#/channels"}, "All channels"),
-    h("h1", null, chName(c), c.name && h("span", null, "channel " + c.id)),
+    h("h1", null, h("bdi", null, chName(c)), c.name && h("span", null, "channel " + c.id)),
     t && h("p", {style: "margin-top:6px", "data-key": "trouble"}, h("span", {class: "hl " + (i.state === "full" ? "f" : "")}, t)),
     h("div", {class: "ends", "data-key": "ends"}, end("Sent by", i.senders, c.sent_rate), end("Received by", i.receivers, c.received_rate)),
     h("div", {class: "ring", "data-key": "ring"},
@@ -415,13 +421,14 @@ function main(){
   const t = tab();
   if (t === "programs") return programs(+S.route.split("/")[1]);
   if (t === "memory") return memory();
-  if (!st.channels.length) return empty("No channels yet", "A channel appears here after a program first sends to it. Point one at this region:", st.region);
+  if (!st.channels.length) return empty("No channels yet", "A channel appears here after a program opens it to send or receive. Point one at this region:", st.region);
   const list = rows(), id = current(list);
   return h("div", {class: "split " + (S.route.startsWith("channel/") ? "open" : ""), "data-key": "channels"},
     left(list, id), h("section", {class: "right", "aria-label": "Selected channel"}, detail(id)));
 }
 function render(){
-  if (S.state) document.title = S.state.region + " · DMXP WebUI";
+  const open = S.route.startsWith("channel/") && S.info.get(current());
+  if (S.state) document.title = (open ? isolated(chName(open.c)) + " · " : "") + S.state.region + " · DMXP WebUI";
   bar(); alarm(); update($("#main"), main()); draw();
   pump();
 }
@@ -482,8 +489,11 @@ async function readState(){
   render();
 }
 function take(state){
+  const shown = S.state ? current() : -1, name = S.info.get(shown)?.c.name;
   S.state = state;
   S.info = new Map(state.channels.map(c => [c.id, derive(c, state.programs)]));
+  /* Another channel has this number now. */
+  if (S.info.has(shown) && S.info.get(shown).c.name !== name) { S.pick = null; S.note = null; S.peek = null; }
   if (S.peek && S.info.get(S.peek.id)?.c.head !== S.peek.head) S.peek = null;
 }
 function historyTask(){

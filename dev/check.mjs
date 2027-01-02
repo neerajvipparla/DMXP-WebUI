@@ -101,7 +101,8 @@ try {
   console.log("Screens");
   const sizes = [[1440, 900], [1024, 768], [390, 844]];
   const views = {filling: ["channel/20"], healthy: [""], crashed: ["channel/1", "programs", "memory"], empty: [""], unreachable: ["channel/20"],
-    waiting: [""], many: ["channel/7", "channel/3", "memory", "programs"], new: ["channel/20"], grown: ["channel/20", "memory", "programs"], hostile: ["channel/1", "programs", "memory"]};
+    waiting: [""], many: ["channel/7", "channel/3", "memory", "programs"], new: ["channel/20"], grown: ["channel/20", "memory", "programs"], hostile: ["channel/1", "channel/255", "programs", "memory"],
+    typo: ["channel/254"]};
   const same = {filling: "filling", healthy: "healthy", crashed: "crashed", empty: "empty", unreachable: "offline", many: "many"};
   for (const [scenario, routes] of Object.entries(views)) {
     const server = await mock(scenario);
@@ -294,15 +295,50 @@ try {
     await page.close(); await server.stop();
   }
 
+  console.log("Names");
+  {
+    const server = await mock("typo", 0, "--contents", "--interval=2");
+    const page = await open(server.url + "#/channel/254");
+    await page.until(loaded);
+    const says = id => page.js(text(`.ch[data-id="${id}"] .say`));
+    check(await says(255) === "Nobody receives", "messages wait and nobody receives");
+    check(await says(254) === "Nobody has ever sent" && await says(1) === "Nobody has ever sent", "somebody receives and nobody has ever sent");
+    check(await says(253) === "" && await says(252) === "", "no word about a sender that is there, or a channel without users");
+    check(await page.js(`${text(".hl")} === 'Nobody has ever sent' && ${text("h1")} === 'jbos' + 'channel 254'`), "the channel's own view says so too");
+    check(await page.js("[...document.querySelectorAll('.ch')].slice(0, 3).map(r => r.dataset.id).join() === '255,1,254'"), "both are at the top of the list");
+    await page.js(click("#bad"));
+    check(await page.js("document.querySelectorAll('.ch').length") === 3, "and among the problems");
+    await page.js(click("#bad"));
+    check(await page.js("document.title") === "jbos · trio-test · DMXP WebUI", "the title has the name");
+    await page.js("location.hash = '#/channel/1'"); await sleep(150);
+    check(await page.js(`document.title === 'channel 1 · trio-test · DMXP WebUI' && ${text("h1")} === 'channel 1'`), "a channel with only a number");
+    await page.js("location.hash = '#/memory'"); await sleep(150);
+    check(await page.js("document.title") === "trio-test · DMXP WebUI", "other pages have the region's name");
+    await page.js("location.hash = '#/channel/255'"); await sleep(150);
+    await page.js(click("[data-a=peek]")); await page.until("!!document.querySelector('.right pre')");
+    await page.js(click('[name=size][value="2048"]'));
+    await server.control({rename: [255, "mail 2"]});
+    check(await page.until(`${text("h1")}.startsWith('mail 2')`) && await page.js("!document.querySelector('.right pre') && !document.querySelector('#r2')"),
+      "another channel with the same number: message and chosen size are forgotten");
+    await clean(page, "names");
+    await page.close(); await server.stop();
+  }
+
   console.log("Untrusted text");
   {
     const server = await mock("hostile", 0, "--contents");
     const page = await open(server.url + "#/channel/1");
     await page.until(loaded);
     await page.js(click("[data-a=peek]")); await page.until("!!document.querySelector('.right pre')");
-    for (const route of ["channel/1", "programs", "memory"]) { await page.js(`location.hash='#/${route}'`); await sleep(150); }
+    for (const route of ["channel/1", "channel/253", "programs", "memory"]) { await page.js(`location.hash='#/${route}'`); await sleep(150); }
     await page.js("location.hash='#/channel/1'"); await sleep(150);
     check(await page.js(`!window.pwned && !document.querySelector('#main script, #main img, .bar b') && ${text("h1")}.startsWith('<script>')`), "hostile names stay text");
+    await page.js("location.hash='#/channel/253'"); await sleep(150);
+    check(await page.js(`${text("h1 bdi")} === '<img src=x onerror=alert(1)>' && document.title.startsWith('<img src=x onerror=alert(1)> · ')`), "markup in a name is shown as it is");
+    await page.js("location.hash='#/channel/20'"); await sleep(150);
+    check(await page.js("document.title.startsWith('\\u2068gpj.exe') && document.title.includes('\\u2069 · ')"), "a name can't turn the title around");
+    check(await page.js("(() => { const n = document.querySelector('h1 bdi').getBoundingClientRect(), c = document.querySelector('h1 span').getBoundingClientRect(); return c.left >= n.right && document.querySelector('h1 span').textContent === 'channel 20'; })()"), "nor the number next to it");
+    check(await page.js("new Set([255, 254, 2].map(id => document.querySelector(`.ch[data-id='${id}'] .nm`).parentNode.offsetHeight)).size === 1"), "long names and right-to-left ones take one line in the list");
     await clean(page, "hostile");
     await page.close(); await server.stop();
   }
