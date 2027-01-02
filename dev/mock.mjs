@@ -14,7 +14,7 @@ const port = Number(plain[1] ?? 8787);
 const interval = Number(args.find(a => a.startsWith("--interval="))?.slice(11) || 15);
 if (!SCENARIOS.includes(scenario)) { console.error("Scenarios: " + SCENARIOS.join(", ")); process.exit(2); }
 
-const SLOT = 1088, MB = 1048576, TABLES = 262144, N = 60;
+const SLOT = 1088, MB = 1048576, TABLES = 279680, N = 60;
 let seed = 11;
 const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 const noise = a => 1 - a + 2 * a * rnd();

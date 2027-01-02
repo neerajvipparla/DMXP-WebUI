@@ -89,6 +89,16 @@ fn hex(data: &[u8]) -> Preview {
     }
 }
 
+/// A name for the middle of a sentence. Text that runs from right to left would otherwise pull the
+/// words next to it along, so the name gets invisible marks around it, and loses such marks itself.
+pub(super) fn isolated(name: &str) -> String {
+    if name.is_ascii() {
+        return name.to_owned();
+    }
+    let is_mark = |c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    format!("\u{2068}{}\u{2069}", name.replace(is_mark, ""))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

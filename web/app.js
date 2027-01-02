@@ -1,7 +1,7 @@
 "use strict";
 (() => {
 /* The server reads DMXP once per interval. This page only shows the latest reading. */
-const SLOT = 1088, MB = 1048576, TABLES = 262144, HISTORY = 60, TIMEOUT = 8000, RETRY = 5000;
+const SLOT = 1088, MB = 1048576, TABLES = 279680, HISTORY = 60, TIMEOUT = 8000, RETRY = 5000;
 
 const S = {
   state: null,          // the last State that arrived

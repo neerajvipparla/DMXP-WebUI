@@ -16,7 +16,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dmxp::Core::region::{Liveness, Region, RegionName};
-use dmxp::DmxpError;
+use dmxp::{ChannelKey, ChannelStatus, DmxpError};
 
 use crate::api::{
     Grown, History, Life, NextMessage, Program, Reading, Refusal, Source, State, Status, Store,
@@ -253,6 +253,7 @@ fn read(shared: &Shared, own: &mut Own, region: &Arc<Region>) -> io::Result<()> 
             let counters = region.channel_counters(info.id).unwrap_or_default();
             RawChannel {
                 id: info.id,
+                name: shown_name(shared, info),
                 capacity: info.capacity as u64,
                 in_old_ring: info.in_old_ring,
                 head: info.head,
@@ -333,9 +334,7 @@ fn read(shared: &Shared, own: &mut Own, region: &Arc<Region>) -> io::Result<()> 
         .iter()
         .map(|raw| raw.program.clone())
         .collect();
-    let channels = own
-        .tracker
-        .take(snapshot, &shared.config.names, &names::is_running);
+    let channels = own.tracker.take(snapshot, &names::is_running);
     let state = State {
         status: Status::Ok,
         problem: None,
@@ -354,6 +353,12 @@ fn read(shared: &Shared, own: &mut Own, region: &Arc<Region>) -> io::Result<()> 
     published.state = Arc::new(state);
     published.history = history;
     Ok(())
+}
+
+/// The names file is only for channels that have no name of their own.
+fn shown_name(shared: &Shared, channel: &ChannelStatus) -> Option<String> {
+    let label = || shared.config.names.get(&channel.id).cloned();
+    channel.name.clone().or_else(label)
 }
 
 fn now_ms() -> u64 {
@@ -389,13 +394,27 @@ impl Reader {
         Refusal::NotFound(format!("There is no channel {channel}."))
     }
 
+    /// The channel with this number as it is now, if it is still the one that the page shows.
+    /// Once a channel has been removed, the next one with a new name gets its number.
+    fn channel(&self, region: &Region, id: u32) -> Result<ChannelStatus, Refusal> {
+        let list = region.list_channels().map_err(refusal)?;
+        let mut all = list.into_iter();
+        let now = all
+            .find(|now| now.id == id)
+            .ok_or_else(|| Self::missing(id))?;
+        let name = shown_name(&self.shared, &now);
+        let state = self.state();
+        let shown = state.channels.iter().find(|shown| shown.id == id);
+        if shown.is_some_and(|shown| shown.name != name) {
+            let what = "This channel was removed. Another one has its number now.";
+            return Err(Refusal::NotFound(what.into()));
+        }
+        Ok(now)
+    }
+
     fn peek(&self, channel: u32) -> Result<NextMessage, Refusal> {
         let region = self.region()?;
-        let list = region.list_channels().map_err(refusal)?;
-        let info = list
-            .iter()
-            .find(|info| info.id == channel)
-            .ok_or_else(|| Self::missing(channel))?;
+        let info = self.channel(&region, channel)?;
         // Nothing to look at, so don't open the channel.
         if info.head == info.tail {
             return Ok(NextMessage { message: None });
@@ -405,7 +424,8 @@ impl Reader {
             return Err(Refusal::Unavailable(what));
         }
         // An open ring marks us as a receiver and keeps others from removing the channel, so
-        // it lives only for this call.
+        // it lives only for this call. This goes by number, also if the channel has a name, and
+        // creates nothing.
         let ring = region
             .view_channel(channel)
             .map_err(refusal)?
@@ -425,17 +445,16 @@ impl Reader {
             ))
         };
         let region = self.region()?;
-        let list = region.list_channels().map_err(refusal)?;
-        let now = list
-            .iter()
-            .find(|info| info.id == channel)
-            .ok_or_else(|| Self::missing(channel))?
-            .capacity as u64;
+        let info = self.channel(&region, channel)?;
+        let now = info.capacity as u64;
         if !capacity.is_power_of_two() || capacity <= now {
             return Err(not_bigger(now));
         }
         let slots = usize::try_from(capacity).map_err(|_| not_bigger(now))?;
-        let grown = region.grow_channel(channel, slots).map_err(refusal)?;
+        let key = info
+            .name
+            .map_or(ChannelKey::from(channel), ChannelKey::from);
+        let grown = region.grow_channel(key, slots).map_err(refusal)?;
         lock(&self.shared.signal).soon = true;
         self.shared.wake.notify_all();
         Ok(Grown {
